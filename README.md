@@ -1,137 +1,154 @@
-# PULSE
+<p align="center">
+  <a href="https://www.danisosa.com/project/pulse/">
+    <img src="docs/screenshots/hero.png" alt="Pulse, a metronome drawn as a small device, in silver and in black. The silver one shows 120 BPM above a string with a ball bouncing along it; the black one shows the drone note A on a bass neck." width="100%">
+  </a>
+</p>
 
-> A metronome for bass players, drawn as one piece of hardware.
+<h1 align="center">Pulse</h1>
 
----
+<p align="center">
+  A metronome for bass players, built like a piece of gear.<br>
+  It runs in the browser: no account, no install, no samples.
+</p>
 
-```
-┌──────────────────────────────────────┐
-│ pulse ·               BASS METRONOME │
-│ ┌──────────────────────────────────┐ │
-│ │ 4/4  1/8  WOOD                   │ │
-│ │  ╷ ╭─╮ ╭─╮                  BPM  │ │
-│ │  │ ╭─╯ │ │              ALLEGRO  │ │
-│ │  ╵ ╰── ╰─╯        ●              │ │
-│ │ ├──◉───────•───────•───────•───┤ │ │
-│ │    1       2       3       4     │ │
-│ └──────────────────────────────────┘ │
-│ [METER ] [DIVIDE] [VOICE ] [LEVEL ]  │
-│ [COUNT·] [CLIMB·] [GHOST·] [DRONE·]  │
-│      ╭───────╮         ┌─────────┐   │
-│     │  ( ▶ )  │        │ ::::::: │   │
-│      ╰───────╯         │ TAP     │   │
-│                        └─────────┘   │
-└──────────────────────────────────────┘
-```
+<p align="center">
+  <a href="https://www.danisosa.com/project/pulse/"><b>Open Pulse</b></a>
+  &nbsp;·&nbsp; <a href="#the-bar-is-a-string">The idea</a>
+  &nbsp;·&nbsp; <a href="#the-ten-keys">The keys</a>
+  &nbsp;·&nbsp; <a href="#pocket">Pocket</a>
+  &nbsp;·&nbsp; <a href="#how-it-keeps-time">How it keeps time</a>
+  &nbsp;·&nbsp; <a href="#run-it">Run it</a>
+</p>
 
----
+<br>
 
-## What it is
+## The bar is a string
 
-Pulse runs in the browser and behaves like a small instrument: black glass, one wheel, eight keys and a tap pad. The bar is drawn as a bass string. Each beat is a marker on it, a ball bounces from marker to marker in time, and every click plucks the string where the ball lands.
+<p align="center">
+  <img src="docs/screenshots/screen.gif" alt="The display running at 120 BPM: a ball bounces from beat to beat along a string, which is plucked where the ball lands." width="640">
+</p>
 
-No accounts, no backend, no samples. Every sound is synthesised with the Web Audio API.
+Pulse has one screen and one drawing on it. The bar is a bass string, each beat is a marker on that string, and a ball bounces from marker to marker in time with the click. Where it lands, the string is plucked.
 
----
+You can follow a bouncing ball out of the corner of your eye, which is where a metronome sits when your hands are on a bass.
 
-## Using it
+Tap a beat to change how it is played:
 
-- **Wheel:** turn it to set the tempo (30–240). Its centre starts and stops the click.
-- **Light keys** choose a value: press one and the wheel sets it. Press again, or leave it for eight seconds, and the wheel goes back to tempo.
-- **Dark keys** switch a practice aid on and show its settings. Press again while they show to switch it off. Where a key has several settings, touch the one you want on the glass.
-- **Beats:** tap a beat on the string to step it through normal, accent, silent and ghost (a soft note).
-- **Tap pad:** tap the tempo in.
+| On the string | The beat is |
+| :-: | --- |
+| `◉` | accented |
+| `•` | normal |
+| `(•)` | a ghost note: soft |
+| `×` | silent |
+
+Everything else you set shows on the same string. Divide adds small ticks between the beats, and swing pushes them late. A kick makes the string swell slowly where a click makes it snap. In a silent bar the string turns dotted and the ball goes hollow.
+
+## The ten keys
+
+There is one wheel. It sets the tempo, from 30 to 240, and its centre starts and stops the click. Press a key and the wheel sets that key's value instead.
+
+<img src="docs/screenshots/pages.png" alt="Six of the settings pages: meter in 7/8 with its groups drawn as slurs, the kick voice with a drum being played, a staircase of tempos for climb, four bars for gap with one silent, a level meter, and swing." width="100%">
+
+Each page has a drawing that moves with the click. The drumstick winds up before the beat and lands on it. The ball on the staircase rolls along a step for as many bars as you set, then hops up to the next tempo.
+
+**Light keys choose a value.** Press again, or leave it for eight seconds, and the wheel goes back to tempo.
 
 | Key | Sets |
 | --- | --- |
-| Meter | 2/4, 3/4, 4/4, 5/4, 6/4, 7/4, 6/8, 7/8, 9/8, 12/8 |
-| Divide | 1 to 6 clicks per beat |
-| Swing | 50% (straight) to 75%, for 2 or 4 clicks per beat |
-| Voice | Click, Tone, Wood, Clave, Rim, Cowbell, Hi-hat, Shaker, Kick, Kit |
-| Level | Volume |
-| Count | A count-in of one or two bars |
-| Climb | The tempo steps towards a target: where to, how big a step (1–20), every how many bars |
-| Gap | A cycle of 2–8 bars; tap the ones to play in silence. Plus a chance for any beat to drop out |
-| Drone | A held note, low E to D♯, shown on the neck |
-| Pocket | Listens through the microphone and shows how early or late your notes land |
+| **Meter** | 2/4, 3/4, 4/4, 5/4, 6/4, 7/4, 6/8, 7/8, 9/8, 12/8 |
+| **Divide** | 1 to 6 clicks per beat |
+| **Swing** | 50% (straight) to 75%, when a beat has 2 or 4 clicks |
+| **Voice** | Click, Tone, Wood, Clave, Rim, Cowbell, Hi-hat, Shaker, Kick, Kit |
+| **Level** | Volume |
 
-**Kit** turns the accent pattern into a groove: kick on an accented one, snare on other accents, a ghost stroke on soft beats, hi-hat on the rest and in between.
+**Dark keys are practice aids, each with a lamp.** One press switches it on and shows its settings. Press again while they show to switch it off. Where a key has several settings, touch the one you want on the glass.
 
-**Pocket** needs the microphone. Nothing is recorded or sent anywhere. Press *Calibrate* once with the click coming from your speakers, so it can measure the delay between the two; on headphones, hold one to the microphone. Through speakers, use any voice except Kick or Kit, which sound too much like a bass to tell apart. Notes played while the last one is still ringing are skipped.
+| Key | Does |
+| --- | --- |
+| **Count** | Counts you in for one or two bars |
+| **Climb** | Steps the tempo towards a target. You set where to, how big a step (1 to 20 BPM) and how many bars at each tempo. When you stop, the tempo you set is still there |
+| **Gap** | Plays some bars in silence so you have to keep time alone. Set a cycle of 2 to 8 bars and tap the ones to silence. *Drop* makes single beats vanish at random |
+| **Drone** | Holds a note from low E to D♯, and shows where it sits on the neck |
+| **Pocket** | Listens to you play and shows how early or late your notes land |
 
-Keyboard: `Space` start/stop · `T` tap · `↑ ↓` turn the wheel (`Shift` for bigger steps) · `1`–`0` the ten keys · `← →` next setting · `Esc` back to tempo.
+The **Kit** voice turns your accent pattern into a groove: a kick on an accented one, a snare on other accents, a ghost stroke on soft beats, and hi-hat on the rest and in between.
 
-Settings are saved in the browser. The display stays awake while the click is running.
+The **tap pad** sets the tempo from your taps.
 
----
+### Keyboard
 
-## Tech
+| Key | Does |
+| --- | --- |
+| `Space` | Start and stop |
+| `T` | Tap tempo |
+| `↑` `↓` | Turn the wheel. Hold `Shift` for bigger steps |
+| `1` to `0` | The ten keys, left to right, top row first |
+| `←` `→` | Next setting of the open key |
+| `Esc` | Back to tempo |
 
-| | |
-|---|---|
-| Framework | React 18 |
-| Build | Vite 6 |
-| Audio | Web Audio API (no dependencies) |
-| Styling | Plain CSS + custom properties |
-| Tests | Vitest + Testing Library |
-| Fonts | Barlow, Barlow Condensed |
+Settings are saved in your browser, and the display stays awake while the click is running.
 
-No audio or UI libraries. The numerals on the display are drawn by Pulse itself, one line per digit.
+## Pocket
 
----
+Pocket uses the microphone to find the start of each note you play and measures it against the click. Each note lands as a mark to the left (early) or right (late) of the click's line. Above it is your average in milliseconds, and how tightly your notes cluster around that.
 
-## Audio architecture
+It keeps measuring through Gap bars, so you can see whether you rush or drag when the click goes away.
 
-- **Voices** are synthesis recipes (`src/engine/voices.js`) rendered once into buffers when the audio starts: modal partials for wood and claves, band-limited squares for cowbell and hi-hat, a driven pitch sweep for the kick. Each has five articulations, matched in loudness by measurement and limited to −1 dBFS.
-- **Scheduling:** `MetronomeEngine.js` hands clicks to the audio clock 120 ms ahead. A worker timer wakes it every 25 ms, so it keeps time in a background tab, and after a stall it steps over missed beats instead of firing them at once.
-- **What you see is what you hear:** the engine keeps a record of what it scheduled. The screen asks "where is the music now?" on every frame, offset by the output latency.
-- **Pocket:** a detector in an audio worklet finds note onsets below 350 Hz and time-stamps them on the same clock as the clicks.
+- **Nothing is recorded or sent anywhere.** The audio is analysed in the page and thrown away.
+- **Calibrate once.** The sound takes time to leave the speaker and come back through the microphone. Press *Calibrate* with the click coming from your speakers and Pulse measures that delay. On headphones, hold one up to the microphone.
+- **Through speakers, avoid Kick and Kit.** They sound too much like a bass to tell apart. Any other voice is fine, and on headphones all of them are.
+- **Notes need a little air.** A note plucked while the last one is still ringing at full level cannot be dated to the millisecond, so it is skipped instead of guessed.
 
----
+## How it keeps time
 
-## Getting started
+**The sound.** There are no audio files. Each voice is a short synthesis recipe: ringing partials for the woodblock and claves, clashing square waves for the cowbell and hi-hat, a falling, overdriven note for the kick. When the audio starts, each is rendered once into a buffer at your device's sample rate and played back from there, so every click is identical. A voice has five strokes (downbeat, accent, normal, ghost, in between) that differ in tone as well as level. The voices are matched in loudness by measurement, so changing voice does not change the volume.
+
+**The clock.** Clicks are handed to the Web Audio clock 120 ms before they sound, so their timing does not depend on how busy the page is. A timer in a worker wakes the scheduler every 25 ms, which keeps it running when the tab is in the background. If the browser stalls anyway, the scheduler steps over the beats it missed instead of firing them all at once.
+
+**The screen.** The engine keeps a record of what it scheduled. On every frame the screen asks where the music is now, less the time the sound takes to reach the speaker, and draws that. Nothing on the glass keeps its own time.
+
+**The numbers** on the display are not a font. Each digit is one drawn line.
+
+## Run it
+
+Pulse is React 18 and Vite 6 with plain CSS. It uses no audio or interface libraries, and needs Node 18 or later.
 
 ```bash
 npm install
-npm run dev
+npm run dev      # start the dev server
+npm test         # run the tests
+npm run build    # production build in dist/
 ```
-
-```bash
-npm test          # run tests
-npm run test:ui   # Vitest UI
-npm run build     # production build
-```
-
----
-
-## Project structure
 
 ```
 src/
-├── engine/
-│   ├── music.js             # pure rules: meters, levels, swing, climb, gap, tap, pocket
-│   ├── dsp.js               # filters, partials, loudness
-│   ├── voices.js            # the ten voices, rendered to buffers
-│   ├── MetronomeEngine.js   # scheduler, transport, output
-│   ├── clock.worker.js      # background-safe timer
-│   └── pocket/              # note detector, worklet, microphone
+├── engine/                  no React in here
+│   ├── music.js             the rules: meters, beat levels, swing, climb, gap, tap, pocket maths
+│   ├── dsp.js               filters, partials, loudness measurement
+│   ├── voices.js            the ten voices, as recipes rendered to buffers
+│   ├── MetronomeEngine.js   scheduler, transport, output
+│   ├── clock.worker.js      the timer that survives background tabs
+│   └── pocket/              note detector, audio worklet, microphone
 ├── state/
-│   ├── settings.js          # defaults, validation, storage
-│   └── params.js            # everything the wheel can edit
-├── hooks/                   # useEngine, usePocket, useRotary, useStageScale
+│   ├── settings.js          defaults, validation, storage
+│   └── params.js            every key, and everything the wheel can edit
+├── hooks/                   useEngine, usePocket, useRotary, useStageScale
 ├── components/
-│   ├── Pulse.jsx            # the device
-│   ├── Screen.jsx           # the glass
-│   ├── StringScene.jsx      # the bar as a string
-│   ├── StrokeNumber.jsx     # Pulse's numerals
-│   ├── scenes/              # the drawing beside each setting
+│   ├── Pulse.jsx            the device
+│   ├── Screen.jsx           the glass
+│   ├── StringScene.jsx      the bar as a string
+│   ├── StrokeNumber.jsx     the numerals
+│   ├── scenes/              the drawing beside each setting
 │   ├── Wheel.jsx
-│   └── Controls.jsx         # keys and tap pad
-├── styles/                  # tokens.css, device.css, screen.css, index.css
+│   └── Controls.jsx         keys and tap pad
+├── styles/                  tokens.css, device.css, screen.css, index.css
 └── test/
 ```
 
+The tests cover the music rules, saved settings, the level and balance of every rendered voice, the scheduler against a fake audio clock, and the note detector against synthesised bass. The design brief is in [`docs/design-context.md`](docs/design-context.md).
 
----
+<br>
 
-*Built with care. Use it daily.*
+<p align="center">
+  Designed and built by <a href="https://www.danisosa.com">Daniel Sosa</a>.
+</p>

@@ -93,6 +93,8 @@ See `docs/design-context.md` for the full brief. Non-negotiables:
 - CSS rules on `.voice-scene path` beat SVG presentation attributes: set per-part stroke width
   with `style`, not `strokeWidth`
 - Large critique PNGs live in `docs/critiques/` — don't re-add them at project root
+- The README's images are in `docs/screenshots/` (hero, screen loop, pages). Retake them when the
+  look changes; the link preview image lives in the danisosa.com repo (`public/og/pulse.png`)
 
 ## Docs
 
