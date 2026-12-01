@@ -1,26 +1,26 @@
 # PULSE
 
-> A precision metronome for musicians who care about how their tools look and feel.
+> A metronome for bass players, drawn as one piece of hardware.
 
 ---
 
 ```
 ┌──────────────────────────────────────┐
-│  ·  ·                      P U L S E │
-│  ● ○ ○ ○                             │
-│ ┌────────────────────────────────┐   │
-│ │ ▓▓  ▓  ▓▓▓  ▓▓▓            TS │   │
-│ │ ▓   ▓  ▓    ▓    ──          ♩ │   │
-│ │ ▓▓▓ ▓  ▓▓▓  ▓▓▓           4/4 │   │
-│ └────────────────────────────────┘   │
-│         [ PLAY  | TRAIN ]            │
-│   [♪]        [4/4]       [◎]        │
-│   ────────────────────────────────   │
-│  TEMPO      VOLUME     SUBDIVISION   │
-│   120        75%          ♩          │
-│  (  O  )   (  O  )    (  O  )       │
-│                                      │
-│     (          STEP          )       │
+│ pulse ·               BASS METRONOME │
+│ ┌──────────────────────────────────┐ │
+│ │ 4/4  1/8  WOOD                   │ │
+│ │  ╷ ╭─╮ ╭─╮                  BPM  │ │
+│ │  │ ╭─╯ │ │              ALLEGRO  │ │
+│ │  ╵ ╰── ╰─╯        ●              │ │
+│ │ ├──◉───────•───────•───────•───┤ │ │
+│ │    1       2       3       4     │ │
+│ └──────────────────────────────────┘ │
+│ [METER ] [DIVIDE] [VOICE ] [LEVEL ]  │
+│ [COUNT·] [CLIMB·] [GHOST·] [DRONE·]  │
+│      ╭───────╮         ┌─────────┐   │
+│     │  ( ▶ )  │        │ ::::::: │   │
+│      ╰───────╯         │ TAP     │   │
+│                        └─────────┘   │
 └──────────────────────────────────────┘
 ```
 
@@ -28,53 +28,40 @@
 
 ## What it is
 
-Pulse is a browser-based metronome built to feel like a piece of physical hardware — something between a Braun desk instrument and a Teenage Engineering OP-1. No ads, no accounts, no fluff. Just a very precise click and a UI that looks good on your screen while you practice.
+Pulse runs in the browser and behaves like a small instrument: black glass, one wheel, eight keys and a tap pad. The bar is drawn as a bass string. Each beat is a marker on it, a ball bounces from marker to marker in time, and every click plucks the string where the ball lands.
 
-It runs entirely in the browser. Zero backend. All sound is synthesised in real-time using the Web Audio API.
+No accounts, no backend, no samples. Every sound is synthesised with the Web Audio API.
 
 ---
 
-## Features
+## Using it
 
-**Timing**
-- BPM range: 30 – 240
-- Audio-locked visual sync via Chris Wilson's two-loop scheduler — the LED fires at the exact same moment as the click, not 100ms later
-- 9 subdivision modes: whole, half, quarter (default), eighth, eighth triplet, sixteenth, sixteenth triplet, thirty-second, quarter triplet
+- **Wheel:** turn it to set the tempo (30–240). Its centre starts and stops the click.
+- **Light keys** choose a value: press one and the wheel sets it. Press again, or leave it for eight seconds, and the wheel goes back to tempo.
+- **Dark keys** switch a practice aid on and show its settings. Press again while they show to switch it off. Where a key has several settings, touch the one you want on the glass.
+- **Beats:** tap a beat on the string to step it through normal, accent, silent and ghost (a soft note).
+- **Tap pad:** tap the tempo in.
 
-**Sound**
-- 6 synthesised sounds — Click, Woodblock, Sine, Rim, Hi-hat, Beep
-- All sounds are normalised to a consistent perceived loudness
-- Downbeat is accented; subdivisions play at 30% volume
+| Key | Sets |
+| --- | --- |
+| Meter | 2/4, 3/4, 4/4, 5/4, 6/4, 7/4, 6/8, 7/8, 9/8, 12/8 |
+| Divide | 1 to 6 clicks per beat |
+| Swing | 50% (straight) to 75%, for 2 or 4 clicks per beat |
+| Voice | Click, Tone, Wood, Clave, Rim, Cowbell, Hi-hat, Shaker, Kick, Kit |
+| Level | Volume |
+| Count | A count-in of one or two bars |
+| Climb | The tempo steps towards a target: where to, how big a step (1–20), every how many bars |
+| Gap | A cycle of 2–8 bars; tap the ones to play in silence. Plus a chance for any beat to drop out |
+| Drone | A held note, low E to D♯, shown on the neck |
+| Pocket | Listens through the microphone and shows how early or late your notes land |
 
-**Time signatures**
-- 4/4 · 3/4 · 6/8 · 2/4 · 5/4 · 7/8 · 12/8 · 9/8
+**Kit** turns the accent pattern into a groove: kick on an accented one, snare on other accents, a ghost stroke on soft beats, hi-hat on the rest and in between.
 
-**Modes**
-- **Play** — standard metronome with BPM display
-- **Train** — BPM trainer that automatically advances tempo every N bars, with configurable step size and direction
+**Pocket** needs the microphone. Nothing is recorded or sent anywhere. Press *Calibrate* once with the click coming from your speakers, so it can measure the delay between the two; on headphones, hold one to the microphone. Through speakers, use any voice except Kick or Kit, which sound too much like a bass to tell apart. Notes played while the last one is still ringing are skipped.
 
-**Count-in**
-- One-bar count-in before playback begins, using a distinct high triangle click
+Keyboard: `Space` start/stop · `T` tap · `↑ ↓` turn the wheel (`Shift` for bigger steps) · `1`–`0` the ten keys · `← →` next setting · `Esc` back to tempo.
 
-**Visual**
-- Dot-matrix BPM display (bitmap font, OLED-style dark surface)
-- Beat LEDs that flash in time with audio
-- Animated sound icon in the display — downbeat pulses larger and brighter
-- Physical-feeling knobs with recessed well + proud body SVG architecture
-- Knob labels flash in mode color (rust/teal) when switching Play↔Train, signaling that knob assignments have changed
-- Sound button briefly shows the sound name on press before switching to its icon
-- Inset mode switch slider with keyboard navigation and ARIA radio semantics
-- Uniform button row — all three buttons (time sig, sound, count-in) are the same size
-- Corner screws because of course
-
-**Accessibility**
-
-- Full keyboard navigation: Space to start/stop, T for tap tempo, Enter/Space on mode switch and footswitch
-- ARIA roles on all interactive controls — footswitch (`button`, `aria-pressed`), mode switch (`radiogroup`), sound button announces current sound
-- `prefers-reduced-motion` respected globally — all animations and transitions collapse for users who need it
-
-**Persistence**
-- All settings saved to `localStorage` — BPM, time sig, subdivision, volume, sound, trainer config
+Settings are saved in the browser. The display stays awake while the click is running.
 
 ---
 
@@ -85,22 +72,20 @@ It runs entirely in the browser. Zero backend. All sound is synthesised in real-
 | Framework | React 18 |
 | Build | Vite 6 |
 | Audio | Web Audio API (no dependencies) |
-| Styling | Plain CSS + CSS custom properties |
+| Styling | Plain CSS + custom properties |
 | Tests | Vitest + Testing Library |
-| Fonts | DM Sans, DM Mono |
+| Fonts | Barlow, Barlow Condensed |
 
-No audio libraries. No UI component libraries. Sound synthesis is hand-written oscillators and filtered noise — triangle waves, bandpass noise, sine oscillators, highpass noise, square waves.
+No audio or UI libraries. The numerals on the display are drawn by Pulse itself, one line per digit.
 
 ---
 
 ## Audio architecture
 
-The scheduler uses the Chris Wilson two-loop pattern to decouple audio scheduling from visual rendering:
-
-- A `setInterval` loop (25ms) runs ahead by 100ms, scheduling Web Audio events at precise future timestamps
-- A `requestAnimationFrame` loop polls `audioCtx.currentTime` and fires visual state updates (LED, beat index) only when the scheduled time arrives
-
-This means the click and the visual flash are locked to the same audio clock — not to `setTimeout` drift or React render timing.
+- **Voices** are synthesis recipes (`src/engine/voices.js`) rendered once into buffers when the audio starts: modal partials for wood and claves, band-limited squares for cowbell and hi-hat, a driven pitch sweep for the kick. Each has five articulations, matched in loudness by measurement and limited to −1 dBFS.
+- **Scheduling:** `MetronomeEngine.js` hands clicks to the audio clock 120 ms ahead. A worker timer wakes it every 25 ms, so it keeps time in a background tab, and after a stall it steps over missed beats instead of firing them at once.
+- **What you see is what you hear:** the engine keeps a record of what it scheduled. The screen asks "where is the music now?" on every frame, offset by the output latency.
+- **Pocket:** a detector in an audio worklet finds note onsets below 350 Hz and time-stamps them on the same clock as the clicks.
 
 ---
 
@@ -119,50 +104,33 @@ npm run build     # production build
 
 ---
 
-## Keyboard / interaction
-
-| Control | Action |
-|---|---|
-| Footswitch (large button) | Start / Stop |
-| Sound button | Cycle through 6 sounds |
-| Time sig button | Cycle through 8 time signatures |
-| Count-in button | Toggle one-bar count-in |
-| Tempo knob | Drag up/down or scroll |
-| Volume knob | Drag up/down or scroll |
-| Subdivision knob | Drag up/down or scroll (detented) |
-
----
-
 ## Project structure
 
 ```
 src/
+├── engine/
+│   ├── music.js             # pure rules: meters, levels, swing, climb, gap, tap, pocket
+│   ├── dsp.js               # filters, partials, loudness
+│   ├── voices.js            # the ten voices, rendered to buffers
+│   ├── MetronomeEngine.js   # scheduler, transport, output
+│   ├── clock.worker.js      # background-safe timer
+│   └── pocket/              # note detector, worklet, microphone
+├── state/
+│   ├── settings.js          # defaults, validation, storage
+│   └── params.js            # everything the wheel can edit
+├── hooks/                   # useEngine, usePocket, useRotary, useStageScale
 ├── components/
-│   ├── MetronomePedal.jsx   # root panel, all state
-│   ├── Display.jsx          # OLED display area
-│   ├── DotMatrix.jsx        # bitmap BPM renderer
-│   ├── Knob.jsx             # SVG knobs (large + small)
-│   ├── ModeSwitch.jsx       # play / train slider
-│   ├── Footswitch.jsx       # main start/stop button
-│   ├── SoundIcon.jsx        # animated beat icons
-│   ├── SoundButton.jsx      # sound selector
-│   ├── TimeSigButton.jsx
-│   ├── CountInButton.jsx
-│   └── LEDRow.jsx
-├── hooks/
-│   ├── useMetronome.js      # audio scheduler + trainer
-│   ├── useKnobDrag.js       # pointer/touch/scroll → delta
-│   └── useLocalStorage.js
-├── utils/
-│   └── soundSynth.js        # all 6 synthesised sounds
-├── constants/
-│   ├── sounds.js
-│   ├── timeSigs.js
-│   ├── subdivisions.js
-│   └── animations.js
-└── styles/
-    └── panel.css
+│   ├── Pulse.jsx            # the device
+│   ├── Screen.jsx           # the glass
+│   ├── StringScene.jsx      # the bar as a string
+│   ├── StrokeNumber.jsx     # Pulse's numerals
+│   ├── scenes/              # the drawing beside each setting
+│   ├── Wheel.jsx
+│   └── Controls.jsx         # keys and tap pad
+├── styles/                  # tokens.css, device.css, screen.css, index.css
+└── test/
 ```
+
 
 ---
 

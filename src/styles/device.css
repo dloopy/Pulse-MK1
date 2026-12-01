@@ -1,0 +1,287 @@
+/* The body: one matte slab, 400 × 698, scaled as a whole by the stage. Light comes from the top. */
+.device {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 400px;
+  height: 698px;
+  transform-origin: 0 0;
+  border-radius: 46px;
+  background: linear-gradient(170deg, var(--body-a), var(--body-b));
+  box-shadow:
+    inset 0 1.5px 0.5px var(--edge-hi),
+    inset 0 -2px 3px var(--edge-lo),
+    inset 0 0 0 1px var(--edge-line),
+    0 1px 1px rgba(0, 0, 0, 0.2),
+    0 14px 22px -10px var(--drop),
+    0 50px 70px -30px var(--drop);
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  transition: background 0.4s;
+}
+
+/* Fine grain, so the surface reads as blasted metal rather than a flat fill. */
+.device::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5  0 0 0 0 0.5  0 0 0 0 0.5  0 0 0 0.9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  opacity: 0.16;
+  mix-blend-mode: overlay;
+  pointer-events: none;
+}
+
+/* ── Printed on the body ─────────────────────────────────────────────────── */
+.brand {
+  position: absolute;
+  left: 28px;
+  right: 28px;
+  top: 19px;
+  display: flex;
+  align-items: baseline;
+}
+.wordmark {
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--print);
+}
+.model { margin-left: auto; }
+/* Pilot lamp: lit whenever the click is running, like the jewel on an amp. */
+.pilot {
+  align-self: center;
+  width: 6px;
+  height: 6px;
+  margin: 3px 0 0 9px;
+  border-radius: 50%;
+  background: var(--lamp-off);
+  box-shadow: inset 0 0.5px 1px rgba(0, 0, 0, 0.35), 0 0.5px 0 var(--edge-hi);
+  transition: background 0.25s, box-shadow 0.25s;
+}
+.pilot[data-on='true'] {
+  background: var(--live);
+  box-shadow: 0 0 7px 1.5px color-mix(in srgb, var(--live) 70%, transparent), inset 0 0 1px #fff;
+}
+.model {
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--print-dim);
+}
+
+/* ── Keys ────────────────────────────────────────────────────────────────── */
+.keys {
+  position: absolute;
+  left: 22px;
+  top: 324px;
+  width: 356px;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px 8px;
+  row-gap: 10px;
+}
+
+.key {
+  position: relative;
+  height: 50px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, var(--key-a), var(--key-b));
+  box-shadow:
+    0 0 0 1px var(--key-line),
+    0 0 0 3px var(--well),
+    0 4px 5px -1px var(--key-shadow),
+    inset 0 1px 0 var(--edge-hi);
+  transition: transform 0.09s var(--ease-out), box-shadow 0.09s var(--ease-out), background 0.2s;
+}
+.key:active,
+.key[data-selected='true'] {
+  transform: translateY(2px);
+  background: linear-gradient(180deg, var(--key-down), var(--key-b));
+  box-shadow:
+    0 0 0 1px var(--key-line),
+    0 0 0 3px var(--well),
+    0 1px 1px 0 var(--key-shadow),
+    inset 0 2px 3px rgba(0, 0, 0, 0.14);
+}
+.key-label {
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.13em;
+  margin-right: -0.13em; /* the last letter's tracking would push the word off centre */
+  text-transform: uppercase;
+  color: var(--print);
+  opacity: 0.72;
+  transition: opacity 0.2s;
+}
+.key[data-selected='true'] .key-label { opacity: 1; }
+
+.key-lamp {
+  position: absolute;
+  top: 8px;
+  right: 9px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--lamp-off);
+  box-shadow: inset 0 0.5px 1px rgba(0, 0, 0, 0.35);
+  transition: background 0.25s, box-shadow 0.25s;
+}
+.key-lamp[data-lit='true'] {
+  background: var(--live);
+  box-shadow: 0 0 6px 1px color-mix(in srgb, var(--live) 70%, transparent), inset 0 0 1px #fff;
+}
+
+/* The practice row is dark, like the tap pad: lamps read better on it, and the two rows tell apart at a glance. */
+.key[data-tone='dark'] {
+  background: linear-gradient(180deg, var(--pad-a), var(--pad-b));
+  box-shadow:
+    0 0 0 1px var(--key-line),
+    0 0 0 3px var(--well),
+    0 4px 5px -1px var(--key-shadow),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+.key[data-tone='dark']:active,
+.key[data-tone='dark'][data-selected='true'] {
+  background: linear-gradient(180deg, var(--pad-b), var(--pad-b));
+  box-shadow:
+    0 0 0 1px var(--key-line),
+    0 0 0 3px var(--well),
+    0 1px 1px 0 var(--key-shadow),
+    inset 0 2px 4px rgba(0, 0, 0, 0.35);
+}
+.key[data-tone='dark'] .key-label { color: var(--pad-ink); opacity: 0.72; }
+.key[data-tone='dark'][data-selected='true'] .key-label { opacity: 1; }
+.key[data-tone='dark'] .key-lamp { background: var(--pad-dot); }
+.key[data-tone='dark'] .key-lamp[data-lit='true'] { background: var(--live); }
+
+/* ── Wheel ───────────────────────────────────────────────────────────────── */
+.wheel {
+  position: absolute;
+  left: 22px;
+  top: 456px;
+  width: 216px;
+  height: 216px;
+}
+.wheel-scale { position: absolute; inset: 0; }
+.wheel-scale line { stroke: var(--print-dim); stroke-width: 0.9; stroke-linecap: round; opacity: 0.7; }
+
+.wheel-ring {
+  position: absolute;
+  inset: 13px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 50%, transparent 0 34%, rgba(0, 0, 0, 0.05) 34.5% 35%, transparent 35.5%),
+    linear-gradient(165deg, var(--wheel-a), var(--wheel-b));
+  box-shadow:
+    0 0 0 1px var(--key-line),
+    0 0 0 4px var(--well),
+    0 10px 14px -4px var(--key-shadow),
+    0 2px 3px rgba(0, 0, 0, 0.18),
+    inset 0 1.5px 0 var(--edge-hi),
+    inset 0 -4px 8px rgba(0, 0, 0, 0.07);
+  cursor: grab;
+  touch-action: none;
+}
+.wheel-ring[data-turning='true'] { cursor: grabbing; }
+
+.wheel-turn { position: absolute; inset: 0; border-radius: 50%; }
+.wheel-dimple {
+  position: absolute;
+  left: 50%;
+  top: 13px;
+  width: 26px;
+  height: 26px;
+  margin-left: -13px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 35%, rgba(0, 0, 0, 0.16), rgba(0, 0, 0, 0.04) 70%);
+  box-shadow: inset 0 1.5px 3px rgba(0, 0, 0, 0.28), 0 1px 0 var(--edge-hi);
+}
+
+.wheel-centre {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 84px;
+  height: 84px;
+  margin: -42px 0 0 -42px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(170deg, var(--key-a), var(--key-b));
+  box-shadow:
+    0 0 0 1px var(--key-line),
+    0 0 0 5px var(--well),
+    0 5px 8px -2px var(--key-shadow),
+    inset 0 1.5px 0 var(--edge-hi);
+  transition: transform 0.09s var(--ease-out), box-shadow 0.09s var(--ease-out);
+}
+.wheel-centre:active { transform: translateY(1.5px) scale(0.985); }
+.wheel-centre svg { position: relative; width: 26px; height: 26px; fill: var(--print); transition: fill 0.2s; }
+
+/* The lamp under the centre: dark until the click runs, then the cap glows like frosted glass and beats. */
+.wheel-glow {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 46%, #fff3d6 0%, #ffd27a 30%, transparent 62%);
+  opacity: 0;
+  pointer-events: none;
+}
+.wheel-centre[data-running='true'] {
+  background: radial-gradient(circle at 50% 44%, #ffc65c 0%, var(--live) 46%, #e8860f 82%, #c96d08 100%);
+  box-shadow:
+    0 0 0 1px #b46208,
+    0 0 0 5px var(--well),
+    0 0 22px 3px color-mix(in srgb, var(--live) 60%, transparent),
+    0 0 54px 8px color-mix(in srgb, var(--live) 26%, transparent),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.55),
+    inset 0 -6px 10px rgba(140, 60, 0, 0.28);
+}
+.wheel-centre[data-running='true'] .wheel-glow { opacity: 0.55; }
+.wheel-centre[data-running='true'] svg { fill: #3a2204; }
+
+/* ── Tap pad ─────────────────────────────────────────────────────────────── */
+.tap {
+  position: absolute;
+  left: 254px;
+  top: 456px;
+  width: 124px;
+  height: 216px;
+  border-radius: 28px;
+  background: linear-gradient(175deg, var(--pad-a), var(--pad-b));
+  box-shadow:
+    0 0 0 1px var(--key-line),
+    0 0 0 3px var(--well),
+    0 8px 12px -4px var(--key-shadow),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.16);
+  transition: transform 0.07s var(--ease-out), box-shadow 0.07s var(--ease-out), filter 0.07s;
+  touch-action: none;
+}
+.tap:active {
+  transform: translateY(2.5px);
+  filter: brightness(1.12);
+  box-shadow:
+    0 0 0 1px var(--key-line),
+    0 0 0 3px var(--well),
+    0 2px 3px -1px var(--key-shadow),
+    inset 0 2px 4px rgba(0, 0, 0, 0.3);
+}
+/* Dimples to find it by feel */
+.tap-grip {
+  position: absolute;
+  inset: 22px 22px 58px;
+  background: radial-gradient(circle at 50% 50%, var(--pad-dot) 0 1.7px, transparent 2.3px) 0 0 / 11.4px 11.4px round;
+}
+.tap-label {
+  position: absolute;
+  left: 22px;
+  bottom: 20px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--pad-ink);
+}

@@ -1,36 +1,72 @@
-/* src/styles/tokens.css */
+/* Pulse — design tokens. The glass looks the same on every finish; only the body changes. */
 :root {
-  /* Accent colours */
-  --color-play: #C8501A;
-  --color-train: #4A8FA8;
-  --color-timesig: #7A9E5A;
-  --color-countin: #E8A020;
-  --color-amber: #E8A020;
+  --font-print: 'Barlow', system-ui, sans-serif;
+  --font-screen: 'Barlow Condensed', 'Barlow', system-ui, sans-serif;
 
-  /* Surfaces */
-  --surface-panel: #F7F5F1;
-  --surface-display: #EDEAE4;      /* cream — used for display outer/bezel */
-  --surface-display-dark: #0D0D0B; /* dark OLED — used for display inner */
-  --surface-stage: #E8E4DE;
+  /* Glass */
+  --glass: #070708;
+  --ink: #f1eee4;
+  --ink-dim: rgba(241, 238, 228, 0.52);
+  --ink-faint: rgba(241, 238, 228, 0.2);
+  --live: #ffab2e;   /* amber is light: only things that are on glow */
+  --cool: #86a8ff;   /* the climb */
 
-  /* Borders */
-  --border-panel: #E0DBD4;
-  --border-display: #D0CBC4;
-  --border-secondary: #D4CFC8;
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
 
-  /* Text */
-  --text-primary: #1A1714;
-  --text-secondary: #8A8078;
-  --text-tertiary: #C4BFB8;
-  --text-muted: #C8C3BC;
+/* Silver: bead-blasted aluminium */
+:root,
+:root[data-finish='silver'] {
+  --stage-a: #dcdee0;
+  --stage-b: #b9bcc0;
+  --stage-ink: rgba(20, 22, 26, 0.55);
+  --body-a: #f1f1ef;
+  --body-b: #d6d6d3;
+  --edge-hi: rgba(255, 255, 255, 0.95);
+  --edge-lo: rgba(0, 0, 0, 0.16);
+  --edge-line: rgba(0, 0, 0, 0.1);
+  --print: #3f3f3c;
+  --print-dim: #8b8b86;
+  --key-a: #fafaf8;
+  --key-b: #e3e3e0;
+  --key-down: #d9d9d5;
+  --key-line: rgba(0, 0, 0, 0.14);
+  --key-shadow: rgba(0, 0, 0, 0.3);
+  --well: rgba(0, 0, 0, 0.1);
+  --lamp-off: rgba(0, 0, 0, 0.16);
+  --wheel-a: #fbfbf9;
+  --wheel-b: #dededb;
+  --pad-a: #3a3a3d;
+  --pad-b: #232325;
+  --pad-ink: rgba(255, 255, 255, 0.78);
+  --pad-dot: rgba(0, 0, 0, 0.5);
+  --drop: rgba(30, 34, 40, 0.42);
+}
 
-  /* Dot-matrix display text — cream on dark bg */
-  --display-lit: rgba(240, 232, 210, 0.92);
-  --display-unlit: rgba(240, 232, 210, 0.06);
-  --display-dim: rgba(240, 232, 210, 0.55);
-
-  /* Radius */
-  --radius-panel: 18px;
-  --radius-display: 8px;
-  --radius-btn: 7px;
+/* Black: anodised, for dark rooms */
+:root[data-finish='black'] {
+  --stage-a: #1b1c1e;
+  --stage-b: #0c0c0d;
+  --stage-ink: rgba(255, 255, 255, 0.42);
+  --body-a: #343436;
+  --body-b: #1f1f21;
+  --edge-hi: rgba(255, 255, 255, 0.16);
+  --edge-lo: rgba(0, 0, 0, 0.5);
+  --edge-line: rgba(0, 0, 0, 0.6);
+  --print: #c9c8c2;
+  --print-dim: #7d7c78;
+  --key-a: #47474a;
+  --key-b: #323234;
+  --key-down: #2a2a2c;
+  --key-line: rgba(0, 0, 0, 0.55);
+  --key-shadow: rgba(0, 0, 0, 0.6);
+  --well: rgba(0, 0, 0, 0.35);
+  --lamp-off: rgba(0, 0, 0, 0.45);
+  --wheel-a: #4a4a4d;
+  --wheel-b: #2c2c2e;
+  --pad-a: #e9e9e5;
+  --pad-b: #cfcfcb;
+  --pad-ink: rgba(0, 0, 0, 0.66);
+  --pad-dot: rgba(0, 0, 0, 0.22);
+  --drop: rgba(0, 0, 0, 0.7);
 }

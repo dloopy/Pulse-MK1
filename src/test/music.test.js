@@ -1,0 +1,136 @@
+import {
+  ACCENT, METERS, NORMAL, SILENT, SOFT, articulation, climbNext, climbSteps, divisionLabel, divisionName,
+  droneFrequency, dronePosition, getMeter, grouping, isGapBar, nextLevel, offsetFromGrid, pocketStats, resizeGap,
+  tapTempo, tempoMarking, tickOffsets,
+} from '../engine/music'
+
+describe('meters', () => {
+  it('every meter starts with an accent pattern as long as its bar', () => {
+    for (const m of METERS) {
+      expect(m.accents).toHaveLength(m.n)
+      expect(m.accents[0]).toBe(ACCENT)
+    }
+  })
+  it('falls back to 4/4 for an unknown meter', () => expect(getMeter('13/16').id).toBe('4/4'))
+  it('a tapped beat cycles normal → accent → silent → ghost → normal', () => {
+    expect(nextLevel(NORMAL)).toBe(ACCENT)
+    expect(nextLevel(ACCENT)).toBe(SILENT)
+    expect(nextLevel(SILENT)).toBe(SOFT)
+    expect(nextLevel(SOFT)).toBe(NORMAL)
+  })
+  it('an accent on the first beat is the downbeat; elsewhere it is an accent', () => {
+    expect(articulation(ACCENT, 0)).toBe('down')
+    expect(articulation(ACCENT, 2)).toBe('accent')
+    expect(articulation(NORMAL, 0)).toBe('beat')
+    expect(articulation(SOFT, 1)).toBe('soft')
+    expect(articulation(SILENT, 1)).toBeNull()
+  })
+  it('reads the groups a bar is felt in from its accents', () => {
+    expect(grouping(getMeter('7/8').accents)).toEqual([2, 2, 3])
+    expect(grouping(getMeter('4/4').accents)).toEqual([4])
+    expect(grouping([2, 2, 3, 2, 2])).toEqual([2, 3])
+  })
+})
+
+describe('tickOffsets', () => {
+  it('spreads clicks evenly across the beat', () => {
+    expect(tickOffsets(1)).toEqual([0])
+    expect(tickOffsets(3)).toEqual([0, 1 / 3, 2 / 3])
+    expect(tickOffsets(4)).toEqual([0, 0.25, 0.5, 0.75])
+    expect(tickOffsets(6)).toHaveLength(6)
+  })
+  it('swing delays every second click of two and four', () => {
+    expect(tickOffsets(2, 66)).toEqual([0, 0.66])
+    expect(tickOffsets(4, 60)).toEqual([0, 0.3, 0.5, 0.8])
+  })
+  it('swing leaves triplets alone', () => expect(tickOffsets(3, 70)).toEqual(tickOffsets(3, 50)))
+  it('keeps swing inside its range', () => expect(tickOffsets(2, 99)).toEqual([0, 0.75]))
+})
+
+describe('divisionLabel', () => {
+  it('names the note value from the beat it divides', () => {
+    expect(divisionLabel(1, 4)).toBe('1/4')
+    expect(divisionLabel(2, 4)).toBe('1/8')
+    expect(divisionLabel(3, 4)).toBe('1/8T')
+    expect(divisionLabel(4, 4)).toBe('1/16')
+    expect(divisionLabel(2, 8)).toBe('1/16')
+  })
+  it('says it in words too', () => {
+    expect(divisionName(1, 4)).toBe('The beat alone')
+    expect(divisionName(3, 4)).toBe('Eighth triplets')
+    expect(divisionName(4, 8)).toBe('Thirty-second notes')
+  })
+})
+
+describe('climb', () => {
+  const climb = { on: true, step: 5, every: 4, target: 132 }
+  it('steps towards the target and lands exactly on it', () => {
+    expect(climbSteps(120, climb)).toEqual([120, 125, 130, 132])
+  })
+  it('climbs downwards when the target is slower', () => {
+    expect(climbSteps(100, { ...climb, target: 92 })).toEqual([100, 95, 92])
+  })
+  it('is a single tempo when already at the target', () => {
+    expect(climbSteps(132, climb)).toEqual([132])
+    expect(climbNext(132, climb, 0)).toBe(132)
+  })
+})
+
+describe('gap', () => {
+  const gap = { on: true, bars: [false, false, true], drop: 0 }
+  it('follows the cycle of bars', () => {
+    expect([0, 1, 2, 3, 4, 5].map((bar) => isGapBar(bar, gap))).toEqual([false, false, true, false, false, true])
+  })
+  it('never silences a bar when switched off', () => expect(isGapBar(2, { ...gap, on: false })).toBe(false))
+  it('keeps the chosen bars when the cycle changes length', () => {
+    expect(resizeGap([false, true, true], 5)).toEqual([false, true, true, false, false])
+    expect(resizeGap([false, true, true], 2)).toEqual([false, true])
+  })
+})
+
+describe('tapTempo', () => {
+  it('needs two taps', () => expect(tapTempo([1000])).toBeNull())
+  it('averages the taps', () => expect(tapTempo([0, 500, 1000, 1500])).toBe(120))
+  it('starts again after a long pause', () => expect(tapTempo([0, 500, 5000, 6000])).toBe(60))
+  it('stays inside the tempo range', () => {
+    expect(tapTempo([0, 100])).toBe(240)
+    expect(tapTempo([0, 1990])).toBe(30)
+  })
+})
+
+describe('tempo and drone', () => {
+  it('names the tempo', () => {
+    expect(tempoMarking(50)).toBe('Largo')
+    expect(tempoMarking(120)).toBe('Allegro')
+    expect(tempoMarking(240)).toBe('Prestissimo')
+  })
+  it('the drone starts on the low E; five semitones up is A', () => {
+    expect(droneFrequency(0)).toBeCloseTo(82.41, 1)
+    expect(droneFrequency(5)).toBeCloseTo(110, 1)
+  })
+  it('finds a drone note on the neck', () => {
+    expect(dronePosition(0)).toMatchObject({ string: 'E', fret: 0 })
+    expect(dronePosition(3)).toMatchObject({ string: 'E', fret: 3 })
+    expect(dronePosition(5)).toMatchObject({ string: 'A', fret: 0 })
+    expect(dronePosition(11)).toMatchObject({ string: 'D', fret: 1 })
+  })
+})
+
+describe('pocket', () => {
+  const grid = [1.0, 1.5, 2.0]
+  it('measures a note against the nearest click', () => {
+    expect(offsetFromGrid(grid, 1.512)).toBeCloseTo(0.012, 6)
+    expect(offsetFromGrid(grid, 1.98)).toBeCloseTo(-0.02, 6)
+  })
+  it('ignores a note that belongs to no click', () => {
+    expect(offsetFromGrid(grid, 1.25)).toBeNull()
+    expect(offsetFromGrid([], 1)).toBeNull()
+  })
+  it('says where the notes sit and how tightly', () => {
+    expect(pocketStats([])).toBeNull()
+    const stats = pocketStats([10, 14, 6, 10])
+    expect(stats.mean).toBe(10)
+    expect(stats.spread).toBeCloseTo(2.83, 2)
+    expect(stats.count).toBe(4)
+  })
+})

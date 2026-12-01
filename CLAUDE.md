@@ -1,6 +1,6 @@
 # Pulse — Claude Code Memory
 
-> Browser-based precision metronome. Skeuomorphic hardware pedal aesthetic. React 18 + Vite 6 + Tailwind + Web Audio API.
+> Browser metronome for bass players, drawn as one piece of hardware. React 18 + Vite 6 + Web Audio API.
 
 ## Build & Test
 
@@ -15,49 +15,88 @@ npm run test:ui        # Vitest UI
 
 ## Architecture
 
-- Entry: `index.html` -> `src/main.jsx` -> `src/App.jsx`
-- `src/components/` — UI components (skeuomorphic pedal pieces)
-- `src/hooks/` — Custom hooks (audio scheduling, knob drag, etc.)
-- `src/utils/` — Pure helpers
-- `src/constants/` — BPM ranges, subdivision defs, color tokens
-- `src/styles/` — Tailwind + custom CSS
-- `src/test/` — Vitest setup + component tests
+- Entry: `index.html` -> `src/main.jsx` -> `src/App.jsx` -> `src/components/Pulse.jsx`
+- `src/engine/` — no React
+  - `music.js` pure rules: meters, beat levels, divisions, swing, climb, gap, tap, drone, pocket maths
+  - `dsp.js` filters, partials, noise, loudness measurement (plain Float32Arrays)
+  - `voices.js` the ten click voices as synthesis recipes, rendered to buffers and loudness-matched
+  - `MetronomeEngine.js` scheduler, transport, output chain, drone
+  - `clock.worker.js` background-safe timer
+  - `pocket/` `onset.js` (note detector), `pocket.worklet.js` (runs it in the audio thread),
+    `PocketListener.js` (microphone, latency, calibration)
+- `src/state/` — `settings.js` (defaults, validation, storage, migration from the first Pulse),
+  `params.js` (the table of every key and everything the wheel can edit)
+- `src/hooks/` — `useEngine`, `usePocket`, `useRotary` (wheel drag/scroll), `useStageScale`
+- `src/components/` — `Pulse` (the device), `Screen`, `StringScene`, `StrokeNumber`, `Wheel`,
+  `Controls` (keys and tap pad), `scenes/` (`VoiceScene`, `Scenes`, `frame.js` timing helpers)
+- `src/styles/` — `tokens.css` (colours per finish), `device.css` (body), `screen.css` (glass)
+- `src/test/` — Vitest tests
 
 ## Design Principles
 
 See `docs/design-context.md` for the full brief. Non-negotiables:
 
-1. The device metaphor is sacred — every decision reinforces "this is a piece of gear"
-2. Legibility at arm's length — users glance while playing an instrument
-3. Amber = alive — amber accent is reserved exclusively for active/running states
-4. Boutique personality — the brand has voice; wordmark, idle, and empty states should not whisper
-
-Anti-references: Generic SaaS dashboards, neon dark mode, flat icon apps.
+1. It is one object — no cards, modals, toasts or anything a real device would not have
+2. The bar is a bass string — every setting shows on that one drawing
+3. Amber is light — amber only where something is on (ball, lamps, running start button)
+4. The screen tells the truth — animation is driven by the audio clock, never decorative
+5. Plain words on the glass — players may not read notation
 
 ## Audio / Timing
 
-- All sound synthesized in real-time via Web Audio API — zero assets
+- All sound synthesised via Web Audio API — zero assets. Voices are rendered once into
+  `AudioBuffer`s at the context's sample rate (3–35 ms each) and played back sample-accurately
+- Every voice has five articulations (`down`, `accent`, `beat`, `soft`, `sub`), matched by K-weighted
+  energy in `renderVoice`, peak-limited to -1 dBFS. `voices.test.js` guards levels and balance.
+  To retune by ear change a recipe or a voice's `trim`; don't add gain in the engine
+- Slow-attack voices (shaker) carry a `lead`: the engine starts them that much early
+- Output: voices + drone → level → soft limiter (`WaveShaper`) → destination
 - BPM range: 30–240
-- Timing must stay rock-solid; use `AudioContext.currentTime` for scheduling, never `setInterval` for beat playback
-- Visual beat indicator is allowed to drift; audio must not
+- Clicks are scheduled on `AudioContext.currentTime` with a 120 ms lookahead; a worker timer wakes
+  the scheduler so it keeps time in a background tab. Never use `setInterval` for beat playback
+- Tempo steps (climb), silent bars and random drops (gap) are decided in the scheduler, on the beat
+- After a stall the scheduler steps over missed beats instead of firing them in a burst
+- The screen reads `engine.position()` and `engine.onTick()`; it never keeps its own clock.
+  Scenes use `beatClock()` from `scenes/frame.js`
+- Pocket: the detector listens below 350 Hz and subtracts the current voice's known leak into that
+  band (`leakOf`). Kick and Kit cannot be separated from a bass through speakers
 
 ## Conventions
 
 - JSX over TSX (current codebase is JS). Don't introduce TS without reason.
-- Tailwind utility-first; custom CSS only for non-tokenizable pedal textures
-- Fonts: DM Mono (values/readouts), DM Sans (labels/wordmark)
+- Plain CSS with custom properties. No Tailwind, no CSS-in-JS. Colours come from `tokens.css`
+- The device is laid out at a fixed 400 × 698 and scaled as a whole (`useStageScale`); position its
+  parts in px, not in responsive units
+- Fonts: Barlow (body print), Barlow Condensed (glass). Big numbers use `StrokeNumber`, not a font
+- A new setting is a new entry in `src/state/params.js` plus its default and validation in `settings.js`
+- A key with several settings gives each a `tab` name; they are chosen on the glass, never by
+  pressing the key repeatedly
+- A new scene goes in `components/scenes/` and is drawn from `beatClock()` / `engine.onTick()`
 - Component files are PascalCase, hooks are `useSomething.js`
-- Tests colocated under `src/test/` with `.test.jsx` suffix
+- Tests live in `src/test/` with a `.test.js` / `.test.jsx` suffix
 
 ## Known Traps
 
 - Vitest config is inside `vite.config.js` (not a separate `vitest.config`). Don't duplicate.
 - `private: true` in package.json — do not `npm publish`
+- Settings are stored under `pulse-state-v3`. The first Pulse used `pulse-mk1-state`; `settings.js`
+  still reads it once to carry old settings over. Don't remove that without a reason
+- Drone and Pocket always load switched off, on purpose: sound and the microphone must not start
+  by themselves on page load
+- jsdom has no Web Audio, Worker or Web Animations: the engine and scenes guard for that, and
+  `engine.test.js` supplies a fake audio clock
+- The pocket worklet is imported as `./pocket.worklet.js?worker&url` so Vite bundles its imports;
+  a plain `new URL()` would ship it unbundled and break in production
+- To test Pocket without an instrument, start Chrome with `--use-fake-ui-for-media-stream
+  --use-fake-device-for-media-stream --use-file-for-fake-audio-capture=<wav>` (headless also needs
+  `--disable-features=AudioServiceSandbox,AudioServiceOutOfProcess` to read the file)
+- CSS rules on `.voice-scene path` beat SVG presentation attributes: set per-part stroke width
+  with `style`, not `strokeWidth`
 - Large critique PNGs live in `docs/critiques/` — don't re-add them at project root
 
 ## Docs
 
 - `docs/design-context.md` — design brief (source of truth for aesthetic decisions)
-- `docs/pulse-mk1-spec.html` — original spec (named for the historical "mk1" iteration; product is now just "Pulse")
-- `docs/pulse-mk1-prototype.html` — original standalone HTML prototype
-- `docs/animation-idea.txt` — loose animation notes
+- `docs/superpowers/specs/2026-12-01-pulse-bass-design.md` — record of this redesign
+- `docs/pulse-mk1-spec.html`, `docs/pulse-mk1-prototype.html` — the first Pulse (historical)
+- `docs/animation-idea.txt` — loose animation notes from the first Pulse

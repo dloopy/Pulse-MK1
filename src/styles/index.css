@@ -1,46 +1,103 @@
-/* src/styles/index.css */
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
-
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
+html { height: 100%; }
+
 body {
-  background-color: var(--surface-stage);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.038'/%3E%3C/svg%3E");
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 100vh;
-  font-family: 'DM Sans', sans-serif;
+  min-height: 100%;
+  min-height: 100dvh;
+  background: radial-gradient(120% 90% at 50% 20%, var(--stage-a), var(--stage-b)) fixed;
+  font-family: var(--font-print);
+  color: var(--stage-ink);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+  transition: color 0.4s;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The stage: the device sits in the middle like an object on a backdrop. */
+.stage {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+}
+
+.fit { position: relative; flex: none; }
+
+.caption {
+  position: fixed;
+  inset: auto 0 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 22px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+.caption > * { pointer-events: auto; }
+
+.caption-keys kbd {
+  font: inherit;
+  font-weight: 600;
+  margin-left: 14px;
+  margin-right: 4px;
+  color: var(--print);
+}
+.caption-keys kbd:first-child { margin-left: 0; }
+
+.finishes { display: flex; gap: 8px; margin-left: auto; }
+.finish {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.5);
+  transition: transform 0.2s var(--ease-out);
+}
+.finish::after { content: ''; position: absolute; }
+.finish[data-finish-swatch='silver'] { background: linear-gradient(160deg, #f4f4f2, #cfcfcc); }
+.finish[data-finish-swatch='black'] { background: linear-gradient(160deg, #3a3a3d, #151516); }
+.finish[aria-pressed='true'] { box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.5), 0 0 0 2px var(--stage-b), 0 0 0 3.5px var(--stage-ink); }
+.finish:hover { transform: scale(1.12); }
+
+:focus-visible { outline: 2px solid var(--live); outline-offset: 3px; }
+
+/* Touch screens have no keyboard to explain. */
+@media (max-width: 719px), (hover: none) {
+  .caption-keys { display: none; }
+  .caption { padding: 10px 14px; }
 }
 
 /* Way back to danisosa.com, shown only when Pulse is served from there. */
 .back-link {
   position: fixed;
   top: 18px;
-  left: 20px;
+  left: 22px;
   z-index: 10;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-family: 'DM Mono', monospace;
   font-size: 11px;
-  letter-spacing: 0.06em;
+  font-weight: 500;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--text-secondary);
+  color: var(--stage-ink);
   text-decoration: none;
   transition: color 0.3s ease;
 }
-
 .back-link svg {
   width: 14px;
   fill: none;
@@ -48,14 +105,15 @@ body {
   stroke-width: 1.8;
   stroke-linecap: round;
   stroke-linejoin: round;
-  transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 0.4s var(--ease-out);
 }
+.back-link:hover, .back-link:focus-visible { color: var(--print); }
+.back-link:hover svg { transform: translateX(-3px); }
 
-.back-link:hover,
-.back-link:focus-visible {
-  color: var(--text-primary);
-}
-
-.back-link:hover svg {
-  transform: translateX(-3px);
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

@@ -1,0 +1,160 @@
+import { MetronomeEngine } from '../engine/MetronomeEngine'
+import { getMeter } from '../engine/music'
+import { accentsFor, sanitize } from '../state/settings'
+
+// A stand-in for the browser's audio clock: time only moves when the test moves it.
+// It also keeps a list of every click handed to it, as { at, stopped }.
+function fakeAudio() {
+  const played = []
+  const param = () => ({
+    value: 0, setValueAtTime() {}, setTargetAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {},
+  })
+  const node = () => ({ connect() {}, start() {}, stop() {}, gain: param(), frequency: param(), detune: param(), Q: param(), setPeriodicWave() {} })
+  const ctx = {
+    currentTime: 0, sampleRate: 8000, state: 'running', outputLatency: 0, destination: {}, played,
+    createGain: node, createOscillator: node, createBiquadFilter: node, createWaveShaper: node,
+    createPeriodicWave: () => ({}),
+    createBufferSource: () => {
+      const source = { ...node(), buffer: null }
+      source.start = (at) => { source.record = { at, stopped: false }; played.push(source.record) }
+      source.stop = () => { source.record.stopped = true }
+      return source
+    },
+    createBuffer: (_, length, sampleRate) => ({ length, duration: length / sampleRate, copyToChannel() {} }),
+    resume() {}, close() {},
+  }
+  globalThis.AudioContext = function AudioContext() { return ctx }
+  return ctx
+}
+
+const config = (overrides) => {
+  const s = sanitize(overrides)
+  return { ...s, meter: getMeter(s.meter), accents: accentsFor(s) }
+}
+
+// Runs the engine for `seconds` of audio time and returns every click it reported.
+function run(engine, ctx, seconds, from = 0) {
+  const ticks = []
+  const off = engine.onTick((t) => ticks.push(t))
+  if (!engine.running) engine.start()
+  for (let t = from; t <= from + seconds; t += 0.02) {
+    ctx.currentTime = t
+    engine._schedule()
+    engine.poll()
+  }
+  off()
+  return ticks
+}
+
+describe('MetronomeEngine', () => {
+  let ctx
+  let engine
+  beforeEach(() => {
+    ctx = fakeAudio()
+    engine = new MetronomeEngine({ random: () => 0.99 })
+  })
+  afterEach(() => engine.dispose())
+
+  it('clicks exactly on the beat', () => {
+    engine.configure(config({ bpm: 120 }))
+    const beats = run(engine, ctx, 2.2).filter((t) => t.sub === 0)
+    const gaps = beats.slice(1).map((t, i) => t.time - beats[i].time)
+    gaps.forEach((gap) => expect(gap).toBeCloseTo(0.5, 9))
+    expect(beats.slice(0, 5).map((t) => t.beat)).toEqual([0, 1, 2, 3, 0])
+    expect(beats.slice(0, 4).map((t) => t.kind)).toEqual(['down', 'beat', 'beat', 'beat'])
+  })
+
+  it('divides and swings the beat', () => {
+    engine.configure(config({ bpm: 60, per: 2, swing: 66 }))
+    const ticks = run(engine, ctx, 1.5)
+    expect(ticks[1].kind).toBe('sub')
+    expect(ticks[1].time - ticks[0].time).toBeCloseTo(0.66, 9)
+  })
+
+  it('counts in before the first bar', () => {
+    engine.configure(config({ bpm: 240, count: { on: true, bars: 1 } }))
+    const ticks = run(engine, ctx, 2.2)
+    expect(ticks.slice(0, 4).every((t) => t.count)).toBe(true)
+    expect(ticks[4]).toMatchObject({ count: false, bar: 0, beat: 0 })
+  })
+
+  it('plays accents, ghost notes and silent beats as set', () => {
+    engine.configure(config({ bpm: 240, accents: { '4/4': [3, 0, 1, 3] } }))
+    const ticks = run(engine, ctx, 1)
+    expect(ticks.slice(0, 4).map((t) => t.kind)).toEqual(['down', null, 'soft', 'accent'])
+    expect(ticks.slice(0, 4).map((t) => t.silent)).toEqual([null, 'mute', null, null])
+  })
+
+  it('goes silent for the bars of the gap cycle that are switched off', () => {
+    engine.configure(config({ bpm: 240, gap: { on: true, bars: [false, true, true], drop: 0 } }))
+    const ticks = run(engine, ctx, 4.2)
+    const silentBars = [0, 1, 2, 3].map((bar) => ticks.filter((t) => t.bar === bar).every((t) => t.silent === 'gap'))
+    expect(silentBars).toEqual([false, true, true, false])
+    // Only the bars with the click were handed to the audio clock.
+    expect(ctx.played.length).toBe(ticks.filter((t) => !t.silent).length)
+  })
+
+  it('drops beats at random, but never the first', () => {
+    engine.dispose()
+    let n = 0
+    engine = new MetronomeEngine({ random: () => (n++ % 2 === 0 ? 0 : 0.99) }) // every other beat
+    engine.configure(config({ bpm: 240, gap: { on: true, bars: [false, false], drop: 50 } }))
+    const ticks = run(engine, ctx, 2)
+    expect(ticks[0].silent).toBeNull()
+    expect(ticks.slice(0, 6).map((t) => t.silent)).toEqual([null, 'drop', null, 'drop', null, 'drop'])
+  })
+
+  it('climbs on the bar line and stops at the target', () => {
+    engine.configure(config({ bpm: 200, climb: { on: true, step: 20, every: 1, target: 230 } }))
+    run(engine, ctx, 6)
+    expect(engine.live).toBe(230)
+    engine.stop()
+    expect(engine.live).toBe(200) // the set tempo is untouched, ready to climb again
+  })
+
+  it('reports where the music is', () => {
+    engine.configure(config({ bpm: 120 }))
+    run(engine, ctx, 0.08 + 0.5 + 0.24)
+    ctx.currentTime = 0.08 + 0.5 + 0.25
+    const pos = engine.position()
+    expect(pos).toMatchObject({ running: true, phase: 'play', bar: 0, beat: 1, sounds: true, nextSounds: true })
+    expect(pos.frac).toBeCloseTo(0.5, 5)
+  })
+
+  it('tells the screen when the next beat will be silent', () => {
+    engine.configure(config({ bpm: 120, accents: { '4/4': [3, 0, 2, 2] } }))
+    engine.start()
+    ctx.currentTime = 0.1
+    engine._schedule()
+    engine.poll()
+    expect(engine.position()).toMatchObject({ beat: 0, sounds: true, nextSounds: false })
+  })
+
+  it('steps over missed beats after a stall instead of firing them all at once', () => {
+    engine.configure(config({ bpm: 120 }))
+    run(engine, ctx, 1)
+    const before = ctx.played.length
+    const ticks = run(engine, ctx, 0.5, 11) // ten seconds pass with the scheduler asleep
+    expect(ctx.played.length - before).toBeLessThanOrEqual(3)
+    // …and the count carried on: beat 2 of a bar is still beat 2.
+    const first = ticks[0]
+    expect((first.time - 0.08) / 0.5).toBeCloseTo(first.bar * 4 + first.beat, 6)
+  })
+
+  it('stops at once: clicks already handed over are cancelled', () => {
+    engine.configure(config({ bpm: 240, per: 4 }))
+    engine.start()
+    ctx.currentTime = 0.05
+    engine._schedule()
+    const queued = ctx.played.filter((p) => p.at > ctx.currentTime)
+    expect(queued.length).toBeGreaterThan(0)
+    engine.stop()
+    expect(queued.every((p) => p.stopped)).toBe(true)
+  })
+
+  it('remembers when its clicks fell, for the pocket meter', () => {
+    engine.configure(config({ bpm: 120, per: 2 }))
+    run(engine, ctx, 1.2)
+    expect(engine.grid.slice(0, 3).map((t) => +(t - 0.08).toFixed(6))).toEqual([0, 0.25, 0.5])
+  })
+})
