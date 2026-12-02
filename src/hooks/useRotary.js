@@ -30,7 +30,11 @@ export function useRotary(ref, { detent, onStep, onRotate }) {
       rotate?.(deg)
       const next = accumulate(acc, deg, d)
       acc = next.acc
-      if (next.steps !== 0) step(next.steps)
+      if (next.steps !== 0) {
+        step(next.steps)
+        // Each notch of the wheel is felt under the finger, on phones that can.
+        navigator.vibrate?.(4)
+      }
     }
 
     const down = (e) => {

@@ -1,7 +1,8 @@
 // What the player has set, and how it survives a reload.
+import { getGroove } from '../engine/grooves'
 import {
-  ACCENT, DEFAULT_METER, DRONE_NOTES, MAX_BPM, MAX_DROP, MAX_GAP_BARS, MAX_PER, MAX_SWING, METERS, MIN_BPM,
-  MIN_GAP_BARS, MIN_PER, MIN_SWING, SILENT, getMeter,
+  ACCENT, DEFAULT_A4, DEFAULT_METER, DEFAULT_MIX, MAX_A4, MAX_BPM, MAX_DROP, MAX_GAP_BARS, MAX_PER, MAX_SWING,
+  METERS, MIN_A4, MIN_BPM, MIN_GAP_BARS, MIN_PER, MIN_SWING, SILENT, TONE_NOTES, getMeter,
 } from '../engine/music'
 import { DEFAULT_VOICE, VOICES } from '../engine/voices'
 
@@ -10,12 +11,16 @@ export const STORAGE_KEY = 'pulse-state-v3'
 const LEGACY_KEY = 'pulse-mk1-state'
 const LEGACY_METERS = ['4/4', '3/4', '6/8', '2/4', '5/4', '7/8', '12/8', '9/8']
 const LEGACY_VOICES = ['click', 'wood', 'tone', 'rim', 'hat', 'tone']
+
+export const TUNE_MODES = ['needle', 'strobe', 'tone']
+export const SOURCES = ['auto', 'mic', 'line']
 const LEGACY_PER = [4, 6, 4, 3, 2, 1, 1, 1, 1]
 
 export const FINISHES = ['silver', 'black']
 
 export const LIMITS = {
   level: [0, 100],
+  mix: [0, 100],
   countBars: [1, 2],
   climbStep: [1, 20],
   climbEvery: [1, 16],
@@ -29,13 +34,18 @@ export const DEFAULTS = Object.freeze({
   accents: {},                 // per meter id, only where the player changed the pattern
   per: 1,                      // clicks per beat
   swing: MIN_SWING,
+  mix: DEFAULT_MIX,            // how loud the clicks between beats are
   voice: DEFAULT_VOICE,
+  groove: { id: 'off', click: false },   // a drum groove in place of the click, and whether the click stays on top
   level: 80,
   count: { on: false, bars: 1 },
   climb: { on: false, target: 160, step: 5, every: 4 },
   gap: { on: false, bars: [false, false, true, true], drop: 0 },  // true = a silent bar
-  drone: { on: false, note: 5 },                                   // semitones above E: 5 = A
-  pocket: { on: false, latency: null },                            // ms; null until measured or set
+  pocket: { on: false, latency: null, source: 'auto' },           // latency in ms; null until measured or set
+  // The tuner. `target` is -1 to follow whatever note is played, or 0–11 for a fixed note, counted in
+  // semitones up from E like `tone`, the note the reference tone plays.
+  tune: { on: false, mode: 'needle', target: -1, tone: 5, a4: DEFAULT_A4 },
+  input: { deviceId: null },   // which audio input the tuner and Pocket listen to; null = the system default
   finish: 'silver',
 })
 
@@ -70,7 +80,9 @@ export function sanitize(raw) {
     accents: sanitizeAccents(s.accents),
     per: int(s.per, [MIN_PER, MAX_PER], d.per),
     swing: int(s.swing, [MIN_SWING, MAX_SWING], d.swing),
+    mix: int(s.mix, LIMITS.mix, d.mix),
     voice: VOICES.some((v) => v.id === s.voice) ? s.voice : d.voice,
+    groove: { id: getGroove(s.groove?.id) ? s.groove.id : d.groove.id, click: s.groove?.click === true },
     level: int(s.level, LIMITS.level, d.level),
     count: { on: s.count?.on === true, bars: int(s.count?.bars, LIMITS.countBars, d.count.bars) },
     climb: {
@@ -85,8 +97,19 @@ export function sanitize(raw) {
       drop: int(s.gap?.drop, LIMITS.drop, d.gap.drop),
     },
     // Sound and listening never start by themselves when the page opens: both come back switched off.
-    drone: { on: false, note: int(s.drone?.note, [0, DRONE_NOTES.length - 1], d.drone.note) },
-    pocket: { on: false, latency: s.pocket?.latency === null ? null : int(s.pocket?.latency, LIMITS.latency, null) },
+    pocket: {
+      on: false,
+      latency: s.pocket?.latency === null ? null : int(s.pocket?.latency, LIMITS.latency, null),
+      source: SOURCES.includes(s.pocket?.source) ? s.pocket.source : d.pocket.source,
+    },
+    tune: {
+      on: false,
+      mode: TUNE_MODES.includes(s.tune?.mode) ? s.tune.mode : d.tune.mode,
+      target: int(s.tune?.target, [-1, TONE_NOTES.length - 1], d.tune.target),
+      tone: int(s.tune?.tone, [0, TONE_NOTES.length - 1], d.tune.tone),
+      a4: int(s.tune?.a4, [MIN_A4, MAX_A4], d.tune.a4),
+    },
+    input: { deviceId: typeof s.input?.deviceId === 'string' && s.input.deviceId ? s.input.deviceId : null },
     finish: FINISHES.includes(s.finish) ? s.finish : d.finish,
   }
 }

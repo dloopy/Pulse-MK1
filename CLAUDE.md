@@ -1,6 +1,6 @@
 # Pulse — Claude Code Memory
 
-> Browser metronome for bass players, drawn as one piece of hardware. React 18 + Vite 6 + Web Audio API.
+> Browser metronome, drum grooves and tuner for bass players, drawn as one piece of hardware. React 18 + Vite 6 + Web Audio API.
 
 ## Build & Test
 
@@ -17,16 +17,18 @@ npm run test:ui        # Vitest UI
 
 - Entry: `index.html` -> `src/main.jsx` -> `src/App.jsx` -> `src/components/Pulse.jsx`
 - `src/engine/` — no React
-  - `music.js` pure rules: meters, beat levels, divisions, swing, climb, gap, tap, drone, pocket maths
+  - `music.js` pure rules: meters, beat levels, divisions, swing, mix, climb, gap, tap, notes, pocket maths
   - `dsp.js` filters, partials, noise, loudness measurement (plain Float32Arrays)
-  - `voices.js` the ten click voices as synthesis recipes, rendered to buffers and loudness-matched
-  - `MetronomeEngine.js` scheduler, transport, output chain, drone
+  - `voices.js` the nine click voices as synthesis recipes, rendered to buffers and loudness-matched
+  - `drums.js` the twelve drums of the kit (three strokes each); `grooves.js` the patterns, as step strings
+  - `MetronomeEngine.js` scheduler, transport, output chain, reference tone
   - `clock.worker.js` background-safe timer
-  - `pocket/` `onset.js` (note detector), `pocket.worklet.js` (runs it in the audio thread),
-    `PocketListener.js` (microphone, latency, calibration)
+  - `input/` `AudioInput.js` (one shared input for tuner and Pocket), `channel.js` (picks the live channel)
+  - `tuner/` `pitch.js` (pitch tracker), `tuner.worklet.js`, `TunerListener.js`
+  - `pocket/` `onset.js` (note detectors for mic and line), `pocket.worklet.js`, `PocketListener.js`
 - `src/state/` — `settings.js` (defaults, validation, storage, migration from the first Pulse),
   `params.js` (the table of every key and everything the wheel can edit)
-- `src/hooks/` — `useEngine`, `usePocket`, `useRotary` (wheel drag/scroll), `useStageScale`
+- `src/hooks/` — `useEngine`, `useInput`, `useTuner`, `usePocket`, `useRotary` (wheel drag/scroll), `useStageScale`
 - `src/components/` — `Pulse` (the device), `Screen`, `StringScene`, `StrokeNumber`, `Wheel`,
   `Controls` (keys and tap pad), `scenes/` (`VoiceScene`, `Scenes`, `frame.js` timing helpers)
 - `src/styles/` — `tokens.css` (colours per finish), `device.css` (body), `screen.css` (glass)
@@ -50,7 +52,7 @@ See `docs/design-context.md` for the full brief. Non-negotiables:
   energy in `renderVoice`, peak-limited to -1 dBFS. `voices.test.js` guards levels and balance.
   To retune by ear change a recipe or a voice's `trim`; don't add gain in the engine
 - Slow-attack voices (shaker) carry a `lead`: the engine starts them that much early
-- Output: voices + drone → level → soft limiter (`WaveShaper`) → destination
+- Output: voices, drums and reference tone → level → soft limiter (`WaveShaper`) → destination
 - BPM range: 30–240
 - Clicks are scheduled on `AudioContext.currentTime` with a 120 ms lookahead; a worker timer wakes
   the scheduler so it keeps time in a background tab. Never use `setInterval` for beat playback
@@ -58,8 +60,15 @@ See `docs/design-context.md` for the full brief. Non-negotiables:
 - After a stall the scheduler steps over missed beats instead of firing them in a burst
 - The screen reads `engine.position()` and `engine.onTick()`; it never keeps its own clock.
   Scenes use `beatClock()` from `scenes/frame.js`
-- Pocket: the detector listens below 350 Hz and subtracts the current voice's known leak into that
-  band (`leakOf`). Kick and Kit cannot be separated from a bass through speakers
+- Grooves: a groove only plays in its own meter (`activeGroove`); `FOLLOW` is generated from the
+  player's accents and fits any. Add a groove by adding rows to `GROOVES`; `grooves.test.js`
+  checks every row fills whole bars and names real drums
+- Tuner (`tuner/pitch.js`): a coarse stage (NSDF) names the note, a fine stage reads the drift of
+  the phase against a reference. Steady notes are held to 0.01 cent in `pitch.test.js`. Readings
+  marked `rough` are the coarse stage alone; the display holds the last fine one over them
+- Pocket has two detectors (`createDetector`): `mic` listens below 350 Hz and subtracts the
+  current voice's known leak (`leakOf`); `line` also listens to the bite of the pluck above 700 Hz,
+  so it times notes played over a ringing one. Through a microphone, Kick cannot be told from a bass
 
 ## Conventions
 
@@ -81,13 +90,17 @@ See `docs/design-context.md` for the full brief. Non-negotiables:
 - `private: true` in package.json — do not `npm publish`
 - Settings are stored under `pulse-state-v3`. The first Pulse used `pulse-mk1-state`; `settings.js`
   still reads it once to carry old settings over. Don't remove that without a reason
-- Drone and Pocket always load switched off, on purpose: sound and the microphone must not start
+- Tune and Pocket always load switched off, on purpose: sound and the input must not start
   by themselves on page load
+- A tuner left listening is switched off when its page is left (`Pulse.jsx`); set to Tone it stays on
+- Pocket and Tune are `sticky` keys: their pages do not return to tempo by themselves
+- A field's `min`/`max` in `params.js` may be a function of (settings, runtime); always go through
+  `fieldRange()`. `runtime.inputs` is the browser's input list, empty until an input has been allowed
 - jsdom has no Web Audio, Worker or Web Animations: the engine and scenes guard for that, and
   `engine.test.js` supplies a fake audio clock
-- The pocket worklet is imported as `./pocket.worklet.js?worker&url` so Vite bundles its imports;
-  a plain `new URL()` would ship it unbundled and break in production
-- To test Pocket without an instrument, start Chrome with `--use-fake-ui-for-media-stream
+- The worklets are imported as `./x.worklet.js?worker&url` so Vite bundles their imports;
+  a plain `new URL()` would ship them unbundled and break in production
+- To test the tuner or Pocket without an instrument, start Chrome with `--use-fake-ui-for-media-stream
   --use-fake-device-for-media-stream --use-file-for-fake-audio-capture=<wav>` (headless also needs
   `--disable-features=AudioServiceSandbox,AudioServiceOutOfProcess` to read the file)
 - CSS rules on `.voice-scene path` beat SVG presentation attributes: set per-part stroke width

@@ -53,17 +53,17 @@ export function grouping(accents) {
 // ── Division: how many clicks share one beat ─────────────────────────────────
 export const MIN_PER = 1
 export const MAX_PER = 6
-const NOTE_NAMES = { 4: 'Quarter', 8: 'Eighth', 16: 'Sixteenth', 32: 'Thirty-second' }
+const NOTE_VALUES = { 4: 'Quarter', 8: 'Eighth', 16: 'Sixteenth', 32: 'Thirty-second' }
 
 // In words, for players who do not read "1/8T". `d` is what one beat is worth (4 = a quarter note).
 export function divisionName(per, d) {
   switch (per) {
     case 1: return 'The beat alone'
-    case 2: return `${NOTE_NAMES[d * 2]} notes`
-    case 3: return `${NOTE_NAMES[d * 2]} triplets`
-    case 4: return `${NOTE_NAMES[d * 4]} notes`
+    case 2: return `${NOTE_VALUES[d * 2]} notes`
+    case 3: return `${NOTE_VALUES[d * 2]} triplets`
+    case 4: return `${NOTE_VALUES[d * 4]} notes`
     case 5: return 'Quintuplets'
-    case 6: return `${NOTE_NAMES[d * 4]} triplets`
+    case 6: return `${NOTE_VALUES[d * 4]} triplets`
     default: return ''
   }
 }
@@ -84,6 +84,14 @@ export function divisionLabel(per, d) {
 export const MIN_SWING = 50
 export const MAX_SWING = 75
 export const swingApplies = (per) => per === 2 || per === 4
+
+// How loud the clicks between beats are, set by Mix (0–100). At 40 they sit where the voices were
+// designed, 8 dB under a beat; at 100 they are as loud as the beat; at 0 they are silent.
+export const DEFAULT_MIX = 40
+export function subGain(mix) {
+  if (mix <= 0) return 0
+  return 10 ** ((8 * (mix - DEFAULT_MIX)) / (100 - DEFAULT_MIX) / 20)
+}
 
 // Where each click of a beat falls, as fractions of the beat. Swing pushes every second click late.
 export function tickOffsets(per, swing = MIN_SWING) {
@@ -147,18 +155,47 @@ export function tapTempo(times, gapMs = 2000, window = 6) {
   return clampBpm(60000 / avg)
 }
 
-// ── Drone: a held reference note, one octave of the bass from low E ──────────
-export const DRONE_NOTES = ['E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B', 'C', 'C♯', 'D', 'D♯']
-const E2 = 82.4069
-// `note` is 0–11, counted in semitones up from E.
-export const droneFrequency = (note) => E2 * 2 ** (note / 12)
+// ── Pitch: the tuner and its reference tone ─────────────────────────────────
+export const MIN_A4 = 430
+export const MAX_A4 = 450
+export const DEFAULT_A4 = 440
+export const NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B']
+const A4_MIDI = 69
 
-// Where the note sits on a four-string bass in standard tuning, staying in the first four frets.
+export const midiToHz = (midi, a4 = DEFAULT_A4) => a4 * 2 ** ((midi - A4_MIDI) / 12)
+
+// The note a frequency is nearest to, and how far from it in cents (positive = sharp).
+export function nearestNote(hz, a4 = DEFAULT_A4) {
+  const exact = A4_MIDI + 12 * Math.log2(hz / a4)
+  const midi = Math.round(exact)
+  return { midi, name: NOTE_NAMES[((midi % 12) + 12) % 12], octave: Math.floor(midi / 12) - 1, cents: (exact - midi) * 100 }
+}
+
+// How far a frequency is from a chosen note name, whichever octave it is played in.
+// `pitchClass` counts semitones up from C.
+export function centsFromNote(hz, pitchClass, a4 = DEFAULT_A4) {
+  const exact = A4_MIDI + 12 * Math.log2(hz / a4)
+  const midi = pitchClass + 12 * Math.round((exact - pitchClass) / 12)
+  return { midi, name: NOTE_NAMES[pitchClass], octave: Math.floor(midi / 12) - 1, cents: (exact - midi) * 100 }
+}
+
+// The reference tone covers one octave of the bass from low E. `note` is 0–11, in semitones up from E.
+export const TONE_NOTES = ['E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B', 'C', 'C♯', 'D', 'D♯']
+const E2_MIDI = 40
+export const toneFrequency = (note, a4 = DEFAULT_A4) => midiToHz(E2_MIDI + note, a4)
+
+// Where a tone note sits on a four-string bass in standard tuning, staying in the first four frets.
 const OPEN_STRINGS = [{ name: 'E', at: 0 }, { name: 'A', at: 5 }, { name: 'D', at: 10 }]
-export function dronePosition(note) {
+export function tonePosition(note) {
   const string = [...OPEN_STRINGS].reverse().find((s) => note >= s.at)
   return { string: string.name, stringIndex: OPEN_STRINGS.indexOf(string), fret: note - string.at }
 }
+
+// The open strings a bass is tuned to, lowest first, with a fifth string below and a sixth above.
+export const BASS_STRINGS = [
+  { name: 'B', midi: 23 }, { name: 'E', midi: 28 }, { name: 'A', midi: 33 },
+  { name: 'D', midi: 38 }, { name: 'G', midi: 43 }, { name: 'C', midi: 48 },
+]
 
 // ── Pocket: how far from the click the player's notes land ──────────────────
 // The offset of a note at time `t` from the nearest of `times` (sorted, seconds). Null if none are near.

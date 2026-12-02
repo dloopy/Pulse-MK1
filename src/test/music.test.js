@@ -1,7 +1,7 @@
 import {
-  ACCENT, METERS, NORMAL, SILENT, SOFT, articulation, climbNext, climbSteps, divisionLabel, divisionName,
-  droneFrequency, dronePosition, getMeter, grouping, isGapBar, nextLevel, offsetFromGrid, pocketStats, resizeGap,
-  tapTempo, tempoMarking, tickOffsets,
+  ACCENT, METERS, NORMAL, SILENT, SOFT, articulation, centsFromNote, climbNext, climbSteps, divisionLabel,
+  divisionName, getMeter, grouping, isGapBar, midiToHz, nearestNote, nextLevel, offsetFromGrid, pocketStats,
+  resizeGap, subGain, tapTempo, tempoMarking, tickOffsets, toneFrequency, tonePosition,
 } from '../engine/music'
 
 describe('meters', () => {
@@ -104,15 +104,47 @@ describe('tempo and drone', () => {
     expect(tempoMarking(120)).toBe('Allegro')
     expect(tempoMarking(240)).toBe('Prestissimo')
   })
-  it('the drone starts on the low E; five semitones up is A', () => {
-    expect(droneFrequency(0)).toBeCloseTo(82.41, 1)
-    expect(droneFrequency(5)).toBeCloseTo(110, 1)
+  it('the reference tone starts on the low E; five semitones up is A', () => {
+    expect(toneFrequency(0)).toBeCloseTo(82.41, 1)
+    expect(toneFrequency(5)).toBeCloseTo(110, 1)
+    expect(toneFrequency(5, 442)).toBeCloseTo(110.5, 1)
   })
-  it('finds a drone note on the neck', () => {
-    expect(dronePosition(0)).toMatchObject({ string: 'E', fret: 0 })
-    expect(dronePosition(3)).toMatchObject({ string: 'E', fret: 3 })
-    expect(dronePosition(5)).toMatchObject({ string: 'A', fret: 0 })
-    expect(dronePosition(11)).toMatchObject({ string: 'D', fret: 1 })
+  it('finds a tone note on the neck', () => {
+    expect(tonePosition(0)).toMatchObject({ string: 'E', fret: 0 })
+    expect(tonePosition(3)).toMatchObject({ string: 'E', fret: 3 })
+    expect(tonePosition(5)).toMatchObject({ string: 'A', fret: 0 })
+    expect(tonePosition(11)).toMatchObject({ string: 'D', fret: 1 })
+  })
+})
+
+describe('tuner notes', () => {
+  it('names the nearest note and how far off it is', () => {
+    expect(nearestNote(41.203)).toMatchObject({ name: 'E', octave: 1 })
+    expect(nearestNote(41.2034).cents).toBeCloseTo(0, 2)
+    expect(nearestNote(55 * 2 ** (7 / 1200)).cents).toBeCloseTo(7, 6)
+    expect(nearestNote(30.868)).toMatchObject({ name: 'B', octave: 0 })
+    expect(nearestNote(466.16)).toMatchObject({ name: 'A♯', octave: 4 })
+  })
+  it('follows the tuning of A', () => {
+    expect(nearestNote(442, 442).cents).toBeCloseTo(0, 6)
+    expect(nearestNote(440, 442).cents).toBeCloseTo(-7.85, 1)
+    expect(midiToHz(69, 432)).toBe(432)
+  })
+  it('measures against a chosen note in whichever octave it is played', () => {
+    // E is four semitones above C. A slightly flat E an octave up is still measured against E.
+    expect(centsFromNote(82.2, 4)).toMatchObject({ name: 'E', octave: 2 })
+    expect(centsFromNote(82.2, 4).cents).toBeCloseTo(-4.35, 1)
+    // A very flat F is still asked to be an E when E is the note wanted.
+    expect(centsFromNote(43.0, 4).cents).toBeGreaterThan(50)
+  })
+})
+
+describe('mix', () => {
+  it('sets how loud the clicks between beats are', () => {
+    expect(subGain(0)).toBe(0)
+    expect(subGain(40)).toBe(1)                       // as the voices were designed
+    expect(20 * Math.log10(subGain(100))).toBeCloseTo(8, 6) // level with the beat
+    expect(subGain(20)).toBeLessThan(1)
   })
 })
 

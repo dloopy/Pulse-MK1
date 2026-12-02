@@ -1,13 +1,13 @@
 <p align="center">
   <a href="https://www.danisosa.com/project/pulse/">
-    <img src="docs/screenshots/hero.png" alt="Pulse, a metronome drawn as a small device, in silver and in black. The silver one shows 120 BPM above a string with a ball bouncing along it; the black one shows the drone note A on a bass neck." width="100%">
+    <img src="docs/screenshots/hero.png" alt="Pulse, a metronome drawn as a small device, in silver and in black. The silver one shows 120 BPM and a funk groove above a string with a ball bouncing along it; the black one shows its tuner reading an A exactly in tune." width="100%">
   </a>
 </p>
 
 <h1 align="center">Pulse</h1>
 
 <p align="center">
-  A metronome for bass players, built like a piece of gear.<br>
+  A metronome, drummer and tuner for bass players, built like a piece of gear.<br>
   It runs in the browser: no account, no install, no samples.
 </p>
 
@@ -15,6 +15,8 @@
   <a href="https://www.danisosa.com/project/pulse/"><b>Open Pulse</b></a>
   &nbsp;·&nbsp; <a href="#the-bar-is-a-string">The idea</a>
   &nbsp;·&nbsp; <a href="#the-ten-keys">The keys</a>
+  &nbsp;·&nbsp; <a href="#the-drummer">The drummer</a>
+  &nbsp;·&nbsp; <a href="#the-tuner">The tuner</a>
   &nbsp;·&nbsp; <a href="#pocket">Pocket</a>
   &nbsp;·&nbsp; <a href="#how-it-keeps-time">How it keeps time</a>
   &nbsp;·&nbsp; <a href="#run-it">Run it</a>
@@ -47,31 +49,29 @@ Everything else you set shows on the same string. Divide adds small ticks betwee
 
 There is one wheel. It sets the tempo, from 30 to 240, and its centre starts and stops the click. Press a key and the wheel sets that key's value instead.
 
-<img src="docs/screenshots/pages.png" alt="Six of the settings pages: meter in 7/8 with its groups drawn as slurs, the kick voice with a drum being played, a staircase of tempos for climb, four bars for gap with one silent, a level meter, and swing." width="100%">
+<img src="docs/screenshots/pages.png" alt="Six of the pages: the funk groove with a drum kit being played, the tuner's needle and its strobe both showing an A in tune, a staircase of tempos for climb, four bars for gap with one silent, and the kick voice." width="100%">
 
 Each page has a drawing that moves with the click. The drumstick winds up before the beat and lands on it. The ball on the staircase rolls along a step for as many bars as you set, then hops up to the next tempo.
 
-**Light keys choose a value.** Press again, or leave it for eight seconds, and the wheel goes back to tempo.
+**Light keys choose what is played.** Press again, or leave it for eight seconds, and the wheel goes back to tempo. Where a key has several settings, touch the one you want on the glass.
 
 | Key | Sets |
 | --- | --- |
 | **Meter** | 2/4, 3/4, 4/4, 5/4, 6/4, 7/4, 6/8, 7/8, 9/8, 12/8 |
-| **Divide** | 1 to 6 clicks per beat |
-| **Swing** | 50% (straight) to 75%, when a beat has 2 or 4 clicks |
-| **Voice** | Click, Tone, Wood, Clave, Rim, Cowbell, Hi-hat, Shaker, Kick, Kit |
+| **Divide** | *Clicks*: 1 to 6 per beat. *Swing*: 50% (straight) to 75%. *Mix*: how loud the clicks between beats are, from silent to as loud as the beat |
+| **Voice** | Click, Tone, Wood, Clave, Rim, Cowbell, Hi-hat, Shaker, Kick |
+| **Groove** | A drummer in place of the click: see below |
 | **Level** | Volume |
 
-**Dark keys are practice aids, each with a lamp.** One press switches it on and shows its settings. Press again while they show to switch it off. Where a key has several settings, touch the one you want on the glass.
+**Dark keys are practice aids, each with a lamp.** One press switches it on and shows its settings. Press again while they show to switch it off.
 
 | Key | Does |
 | --- | --- |
-| **Count** | Counts you in for one or two bars |
+| **Count** | Counts you in for one or two bars. With a groove on, the drummer counts in on the sticks |
 | **Climb** | Steps the tempo towards a target. You set where to, how big a step (1 to 20 BPM) and how many bars at each tempo. When you stop, the tempo you set is still there |
 | **Gap** | Plays some bars in silence so you have to keep time alone. Set a cycle of 2 to 8 bars and tap the ones to silence. *Drop* makes single beats vanish at random |
-| **Drone** | Holds a note from low E to D♯, and shows where it sits on the neck |
 | **Pocket** | Listens to you play and shows how early or late your notes land |
-
-The **Kit** voice turns your accent pattern into a groove: a kick on an accented one, a snare on other accents, a ghost stroke on soft beats, and hi-hat on the rest and in between.
+| **Tune** | A tuner with a needle and a strobe, and a reference tone to tune or play against |
 
 The **tap pad** sets the tempo from your taps.
 
@@ -88,20 +88,64 @@ The **tap pad** sets the tempo from your taps.
 
 Settings are saved in your browser, and the display stays awake while the click is running.
 
+## The drummer
+
+**Groove** replaces the click with a drum kit playing a pattern, so you practise against a kick and a snare instead of a beep. Turn the wheel and each groove plays one bar as you pass it.
+
+| Meter | Grooves |
+| --- | --- |
+| 4/4 | Rock, 16 Beat, Funk, Disco, Motown, Hip-hop, Half-time, Ballad, Reggae, Shuffle, Slow blues, Jazz, Bossa nova, Samba, Son clave |
+| 3/4 | Waltz, Jazz waltz |
+| 2/4 | Two-beat, March |
+| 5/4 | Five, Jazz five |
+| 6/4, 7/4 | Six, Seven |
+| 6/8 | 6/8 ballad, Afro 6/8 |
+| 7/8, 9/8 | 7/8, 9/8 |
+| 12/8 | 12/8 blues, Afro 12/8 |
+
+Every meter also has **Follow**, which plays whatever accents you have set on the string: a kick on an accented one, a snare on other accents, a ghost stroke on soft beats and hi-hat on the rest.
+
+*Swing* works on the grooves too, and *Click* keeps your click sounding on top of the drums. Gap and Climb apply to the drummer as they do to the click: in a silent bar the band stops with it.
+
+The kit is twelve synthesised instruments in the manner of the classic drum machines, each with three strokes. It is a drum machine, not a recording of a drummer.
+
+## The tuner
+
+**Tune** listens to your bass and shows the nearest note and how far off it is.
+
+- **Needle** shows cents on a scale. It turns amber within one cent of the note.
+- **Strobe** shows four bands that drift left when you are flat and right when you are sharp, and stand still when you are in tune. Each band runs twice as fast as the one above, so the bottom one shows a tenth of a cent that a needle cannot.
+- **Tone** plays a note instead of listening, from low E up to D♯, to tune by ear or to play scales against. It keeps sounding under the click when you go back to the tempo.
+
+*Note* aims the tuner at one note instead of following whatever you play. *A4* moves concert pitch between 430 and 450 Hz, for the tuner and the tone alike. *Input* chooses what it listens to.
+
+**How accurate it is.** On a steady note the measurement is good to better than a hundredth of a cent, and the tests hold it to that on every string from a low B up. Two things are worth knowing. A plucked string is not steady: it starts sharp and settles, by far more than a hundredth of a cent, so the second decimal only appears once a note has been held for a moment. And no tuner is more exact than the clock it counts with: an audio interface's clock is typically within about a tenth of a cent of true.
+
+## Inputs
+
+The tuner and Pocket listen to an audio input, chosen under *Input* on either page.
+
+- **Line in** is the one to use with an electric bass: plug it into an audio interface and pick the interface from the list. Pulse hears the bass and nothing else.
+- **A microphone** works for an upright, or an electric bass through an amp. An unplugged electric bass is too quiet for one.
+
+Nothing is recorded or sent anywhere. The audio is analysed in the page and thrown away. Inputs are listed by name once you have allowed the page to use one.
+
 ## Pocket
 
-Pocket uses the microphone to find the start of each note you play and measures it against the click. Each note lands as a mark to the left (early) or right (late) of the click's line. Above it is your average in milliseconds, and how tightly your notes cluster around that.
+Pocket finds the start of each note you play and measures it against the click. Each note lands as a mark to the left (early) or right (late) of the click's line. Above it is your average in milliseconds, and how tightly your notes cluster around that.
 
-It keeps measuring through Gap bars, so you can see whether you rush or drag when the click goes away.
+It keeps measuring through Gap bars, so you can see whether you rush or drag when the click goes away. With a groove on, your notes are measured against the groove's own sixteenths or triplets.
 
-- **Nothing is recorded or sent anywhere.** The audio is analysed in the page and thrown away.
-- **Calibrate once.** The sound takes time to leave the speaker and come back through the microphone. Press *Calibrate* with the click coming from your speakers and Pulse measures that delay. On headphones, hold one up to the microphone.
-- **Through speakers, avoid Kick and Kit.** They sound too much like a bass to tell apart. Any other voice is fine, and on headphones all of them are.
-- **Notes need a little air.** A note plucked while the last one is still ringing at full level cannot be dated to the millisecond, so it is skipped instead of guessed.
+- **Set the delay once.** Sound takes time to leave Pulse and come back in. Pulse starts from what the browser reports; *Calibrate* measures it properly by playing a run of clicks and listening for them. For that the clicks have to reach the input: through the air to a microphone, or with a cable from your interface's output to its input. You can also set *Delay* by hand.
+- **Source** tells Pulse whether the input is a cable or a microphone. It guesses from the input's name; change it if the guess is wrong.
+- **Down a cable**, every note is timed, including ones played over a ringing note and dead notes.
+- **Through a microphone**, the click leaks in with the bass. Pulse discounts it, but Kick sounds too much like a bass to tell apart, and a note plucked while the last one is still ringing at full level is skipped instead of guessed.
 
 ## How it keeps time
 
-**The sound.** There are no audio files. Each voice is a short synthesis recipe: ringing partials for the woodblock and claves, clashing square waves for the cowbell and hi-hat, a falling, overdriven note for the kick. When the audio starts, each is rendered once into a buffer at your device's sample rate and played back from there, so every click is identical. A voice has five strokes (downbeat, accent, normal, ghost, in between) that differ in tone as well as level. The voices are matched in loudness by measurement, so changing voice does not change the volume.
+**The sound.** There are no audio files. Each voice and each drum is a short synthesis recipe: ringing partials for the woodblock and claves, clashing square waves for the cowbell and cymbals, a falling, overdriven note for the kick. When the audio starts, each is rendered once into a buffer at your device's sample rate and played back from there, so every hit is identical. A voice has five strokes (downbeat, accent, normal, ghost, in between) that differ in tone as well as level. The voices are matched in loudness by measurement, so changing voice does not change the volume.
+
+**The tuner.** A coarse stage finds which note is sounding. A fine stage then compares the note with a steady reference at that pitch and watches the phase between the two drift: the drift per second is the difference in hertz. That is what a strobe tuner shows, done in arithmetic.
 
 **The clock.** Clicks are handed to the Web Audio clock 120 ms before they sound, so their timing does not depend on how busy the page is. A timer in a worker wakes the scheduler every 25 ms, which keeps it running when the tab is in the background. If the browser stalls anyway, the scheduler steps over the beats it missed instead of firing them all at once.
 
@@ -123,16 +167,20 @@ npm run build    # production build in dist/
 ```
 src/
 ├── engine/                  no React in here
-│   ├── music.js             the rules: meters, beat levels, swing, climb, gap, tap, pocket maths
+│   ├── music.js             the rules: meters, beat levels, swing, climb, gap, tap, notes
 │   ├── dsp.js               filters, partials, loudness measurement
-│   ├── voices.js            the ten voices, as recipes rendered to buffers
+│   ├── voices.js            the nine click voices, as recipes rendered to buffers
+│   ├── drums.js             the twelve drums of the kit
+│   ├── grooves.js           what the drummer plays, written as step patterns
 │   ├── MetronomeEngine.js   scheduler, transport, output
 │   ├── clock.worker.js      the timer that survives background tabs
-│   └── pocket/              note detector, audio worklet, microphone
+│   ├── input/               the shared audio input
+│   ├── tuner/               pitch tracker and its audio worklet
+│   └── pocket/              note detectors and their audio worklet
 ├── state/
 │   ├── settings.js          defaults, validation, storage
 │   └── params.js            every key, and everything the wheel can edit
-├── hooks/                   useEngine, usePocket, useRotary, useStageScale
+├── hooks/                   useEngine, useInput, useTuner, usePocket, useRotary, useStageScale
 ├── components/
 │   ├── Pulse.jsx            the device
 │   ├── Screen.jsx           the glass
@@ -145,7 +193,7 @@ src/
 └── test/
 ```
 
-The tests cover the music rules, saved settings, the level and balance of every rendered voice, the scheduler against a fake audio clock, and the note detector against synthesised bass. The design brief is in [`docs/design-context.md`](docs/design-context.md).
+The tests cover the music rules, saved settings, the level and balance of every rendered voice and drum, every groove, the scheduler against a fake audio clock, the tuner's accuracy on synthesised strings, and the note detectors on synthesised bass. The design brief is in [`docs/design-context.md`](docs/design-context.md).
 
 <br>
 

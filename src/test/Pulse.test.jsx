@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react'
+import { act, render, screen, fireEvent } from '@testing-library/react'
 import { Pulse } from '../components/Pulse'
 
 const key = (name) => screen.getByRole('button', { name: new RegExp(`^${name}`) })
@@ -61,6 +61,42 @@ describe('Pulse', () => {
     fireEvent.click(key('Gap'))
     expect(key('Gap')).toHaveAccessibleName('Gap, on')
     expect(screen.getByRole('slider', { name: 'Gap' })).toBeInTheDocument()
+  })
+
+  it('Divide keeps its clicks, swing and mix together', () => {
+    render(<Pulse />)
+    fireEvent.click(key('Divide'))
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Clicks', 'Swing', 'Mix'])
+  })
+
+  it('Groove puts a drummer in place of the click', () => {
+    render(<Pulse />)
+    fireEvent.click(key('Groove'))
+    expect(screen.getByRole('slider', { name: 'Groove' })).toHaveAttribute('aria-valuetext', 'Click')
+    fireEvent.keyDown(window, { key: 'ArrowUp' })
+    expect(screen.getByRole('slider', { name: 'Groove' })).toHaveAttribute('aria-valuetext', 'Rock')
+  })
+
+  it('the tuner page stays up, and playing a tone carries on after leaving it', () => {
+    vi.useFakeTimers()
+    render(<Pulse />)
+    fireEvent.click(key('Tune'))
+    act(() => { vi.advanceTimersByTime(20000) })
+    expect(screen.getByRole('slider', { name: 'Tune' })).toBeInTheDocument() // no return to tempo by itself
+    fireEvent.keyDown(window, { key: 'ArrowUp' })
+    fireEvent.keyDown(window, { key: 'ArrowUp' })
+    expect(screen.getByRole('slider', { name: 'Tune' })).toHaveAttribute('aria-valuetext', 'Tone')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(key('Tune')).toHaveAccessibleName('Tune, on')
+    vi.useRealTimers()
+  })
+
+  it('a tuner left listening is switched off when its page is left', () => {
+    render(<Pulse />)
+    fireEvent.click(key('Tune'))
+    expect(key('Tune')).toHaveAccessibleName('Tune, on')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(key('Tune')).toHaveAccessibleName('Tune, off')
   })
 
   it('tapping a bar of the gap cycle silences it', () => {

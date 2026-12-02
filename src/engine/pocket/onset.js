@@ -22,11 +22,13 @@ export const BASS_BAND = [['highpass', 35, 0.7], ['lowpass', 350, 0.54], ['lowpa
 export const HIGH_BAND = [['highpass', 1200, 0.54], ['highpass', 1200, 1.31]]
 export const MAX_LEAK = 0.6
 const LEAK_MARGIN = 1.6 // the leak is taken off with some room to spare
+const SILENCE = 0.15    // a level under this share of a note's peak, just before it, is a real gap
 
 const MODES = {
   bass: {
     filters: BASS_BAND,
     holdSec: 0.034,       // one cycle of a low B: the level never sags between two peaks
+    fineSec: 0.012,       // the scale on which real silence before a note is looked for
     windowSec: 0.045,
     ratio: 2.2,           // a note is a jump of about 7 dB
     floor: 0.003,         // below this the room is just humming
@@ -34,6 +36,19 @@ const MODES = {
     confirmSec: 0.04,     // a note is watched this long before it is reported…
     sustain: 0.5,         // …and must still be at half its peak by then: a knock on the body has died away
     clear: 4,             // and it must stand 12 dB clear of what was sounding before it began
+  },
+  // The bite of a pluck: the band above 700 Hz, where a new note is a burst and the note before it
+  // has already faded. Used on a bass plugged straight in, where no click can leak into the signal.
+  attack: {
+    filters: [['highpass', 700, 0.54], ['highpass', 700, 1.31]],
+    holdSec: 0.034,
+    windowSec: 0.045,
+    ratio: 2.2,
+    floor: 0.0012,
+    refractorySec: 0.06,
+    confirmSec: 0.012,
+    sustain: 0,           // a pluck's bite is over at once; it is not asked to last
+    clear: 2.5,
   },
   // The metronome's click, heard through the microphone, used to measure the round trip.
   click: {
@@ -49,7 +64,6 @@ const MODES = {
 
 const STEP = 32 // the level is examined every 32 samples: under a millisecond
 const LOOK_BACK_SEC = 0.075 // how far before the jump the start of a note is searched for
-const SMOOTH_SEC = 0.008    // raw peaks are compared over this long when looking for the quiet moment
 
 const follower = (specs, releaseSec, sr) => {
   const filters = specs.map(([type, freq, q]) => createFilter(biquad(type, freq, q, sr)))
@@ -95,8 +109,8 @@ export class OnsetDetector {
     this.confirm = Math.round(m.confirmSec * sampleRate)
     this.hold = Math.max(2, Math.round((m.holdSec * sampleRate) / STEP))
     this.lookBack = Math.round((LOOK_BACK_SEC * sampleRate) / STEP)
-    this.smooth = Math.max(1, Math.round((SMOOTH_SEC * sampleRate) / STEP))
-    this.raw = new Float32Array(this.lookBack + this.smooth + this.hold) // peak of each recent step
+    this.fine = Math.max(1, Math.round(((m.fineSec ?? m.holdSec) * sampleRate) / STEP))
+    this.raw = new Float32Array(this.lookBack + this.hold * 2) // peak of each recent step
     this.rawCursor = 0
     this.stepPeak = 0
     this.history = new Float32Array(Math.max(4, Math.round((m.windowSec * sampleRate) / STEP)))
@@ -113,20 +127,36 @@ export class OnsetDetector {
     return this.raw[(this.rawCursor - 1 - back + size * 2) % size]
   }
 
-  // The sample where the note that has just been noticed began: find the quietest moment in the
-  // look-back, then the first peak after it that clearly rises out of that quiet.
-  _noteStart() {
-    let quietest = Infinity
+  // Where the rise that has just been noticed began: find the quietest moment in the look-back,
+  // then the first peak after it that clearly rises out of that quiet. "Quiet" is judged on the
+  // highest peak over `span` steps. Returns the sample and how quiet that moment was.
+  _riseFrom(span) {
+    let quiet = Infinity
     let quietAt = 0
-    for (let back = 0; back <= this.lookBack; back++) {
+    // Never look back into the note before: its own first cycle is quiet too, and would make any
+    // later swell of the same note look like a fresh start.
+    const since = Math.floor((this.sample - this.lastOnset) / STEP) - this.hold - span
+    const reach = Math.min(this.lookBack, since)
+    for (let back = 0; back <= reach; back++) {
       let level = 0
-      for (let k = 0; k < this.smooth; k++) level = Math.max(level, this._raw(back + k))
-      if (level < quietest) { quietest = level; quietAt = back } // ties keep the most recent
+      for (let k = 0; k < span; k++) level = Math.max(level, this._raw(back + k))
+      if (level < quiet) { quiet = level; quietAt = back } // ties keep the most recent
     }
-    const rise = Math.max(quietest * 2, this.m.floor * 0.5)
+    if (quiet === Infinity) return { start: this.sample, quiet }
+    const rise = Math.max(quiet * 2, this.m.floor * 0.5)
     let back = quietAt
     while (back > 0 && this._raw(back) <= rise) back -= 1
-    return this.sample - back * STEP
+    return { start: this.sample - back * STEP, quiet }
+  }
+
+  // A note is dated in one of two ways. If there was real silence just before it (the last note was
+  // damped), the silence is found on a fine scale and the note is dated to the millisecond. If the
+  // last note was still sounding, a fine scale would mistake the dip between two of its cycles for
+  // silence, so the quiet moment is judged over a whole cycle instead.
+  _date(peak) {
+    const safe = this._riseFrom(this.hold)
+    const fine = this.fine < this.hold ? this._riseFrom(this.fine) : safe
+    return { safe, fine, start: fine.quiet <= peak * SILENCE ? fine.start : safe.start }
   }
 
   // Feed one block. Returns the notes found as { offset, level }: `offset` is in samples from the
@@ -155,9 +185,11 @@ export class OnsetDetector {
         const p = this.pending
         p.peak = Math.max(p.peak, env)
         if (this.sample - p.triggered >= this.confirm) {
-          // A rise out of something still ringing cannot be dated to the millisecond, so it is let go.
-          const isNote = env >= m.sustain * p.peak && p.peak >= m.clear * p.from
-          if (isNote) found.push({ offset: p.started - blockStart, level: p.peak })
+          // It must still be sounding, and stand clear of whatever was ringing before it. A rise out
+          // of something almost as loud cannot be dated, so it is let go rather than guessed.
+          const isNote = env >= m.sustain * p.peak && p.peak >= m.clear * Math.max(p.safe.quiet, m.floor / m.clear)
+          const start = p.fine.quiet <= p.peak * SILENCE ? p.fine.start : p.safe.start
+          if (isNote) found.push({ offset: start - blockStart, level: p.peak })
           else this.lastOnset = -Infinity // a rejected rise must not make the detector deaf to a note
           this.pending = null
         }
@@ -166,10 +198,10 @@ export class OnsetDetector {
         for (let k = 0; k < this.filled; k++) lowest = Math.min(lowest, this.history[k])
         const ready = this.filled === size && this.sample - this.lastOnset > this.refractory
         if (ready && env > m.floor && env > m.ratio * lowest) {
-          const started = this._noteStart()
+          const dated = this._date(env)
           this.lastOnset = this.sample
-          if (this.confirm === 0) found.push({ offset: started - blockStart, level: env })
-          else this.pending = { started, triggered: this.sample, peak: env, from: lowest }
+          if (this.confirm === 0) found.push({ offset: dated.start - blockStart, level: env })
+          else this.pending = { safe: dated.safe, fine: dated.fine, triggered: this.sample, peak: env }
         }
       }
 
@@ -179,4 +211,45 @@ export class OnsetDetector {
     }
     return found
   }
+}
+
+// A bass plugged straight into an interface. Two detectors listen side by side: one to the body of
+// the note, which is hard to miss but hides a note played over a ringing one, and one to the bite of
+// the pluck, which catches those and dates a note more sharply. Each note is reported once, from
+// the bite when there is one.
+const SAME_NOTE_SEC = 0.03
+
+export class LineDetector {
+  constructor(sampleRate) {
+    this.sr = sampleRate
+    this.body = new OnsetDetector(sampleRate, 'bass')
+    this.bite = new OnsetDetector(sampleRate, 'attack')
+    this.sample = 0
+    this.bites = [] // sample positions of recent bites, to recognise the body of the same note
+  }
+
+  // Same contract as OnsetDetector.process.
+  process(block) {
+    const start = this.sample
+    const found = []
+    for (const note of this.bite.process(block)) {
+      this.bites.push(start + note.offset)
+      found.push(note)
+    }
+    for (const note of this.body.process(block)) {
+      const at = start + note.offset
+      const same = this.bites.some((b) => Math.abs(b - at) <= SAME_NOTE_SEC * this.sr)
+      if (!same) found.push(note)
+    }
+    this.sample += block.length
+    const oldest = this.sample - this.sr
+    while (this.bites.length && this.bites[0] < oldest) this.bites.shift()
+    return found.sort((a, b) => a.offset - b.offset)
+  }
+}
+
+// The detector for a kind of input: 'mic' hears the room (and the click in it), 'line' a cable.
+export function createDetector(sampleRate, { source = 'mic', mode = 'bass', leak = 0 } = {}) {
+  if (mode === 'click') return new OnsetDetector(sampleRate, 'click')
+  return source === 'line' ? new LineDetector(sampleRate) : new OnsetDetector(sampleRate, 'bass', leak)
 }

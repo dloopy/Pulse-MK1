@@ -26,7 +26,8 @@ Everything the player sets shows up on that one drawing:
 | Voice | how the string rings: a click is sharp, a kick is one slow swell |
 | Level | how hard it is plucked |
 | Gap (silent bars) | the string turns dotted, the ball goes hollow, and a strip under the beats shows the cycle of bars |
-| Drone | the whole string swings as one loop |
+| Groove | the same ball and string, plucked by the drummer: hardest by the kick, barely by a cymbal |
+| Tone | the whole string swings as one loop |
 
 ### Every page moves, and moves in time
 Opening a key puts a small drawing beside its number. Each is driven by the audio clock, like the
@@ -39,7 +40,10 @@ string, and shows what the setting does instead of naming it:
 - **Divide, Swing:** one beat enlarged, a ball stepping through its clicks. Stopped, it previews silently.
 - **Meter:** slurs over the groups the bar is felt in (2 + 2 + 3).
 - **Gap:** the cycle of bars; tap one to silence it. Hollow dots are beats that may drop at random.
-- **Drone:** the note on a four-string neck, that string ringing.
+- **Groove:** a drum kit, each drum moving when the drummer hits it.
+- **Tune:** a needle on a scale of cents, or a strobe whose bands stand still when the note is in
+  tune. Both turn amber within a cent: amber is light, and in tune is the one moment a tuner lights up.
+  Set to Tone, it shows the note on a four-string neck with that string ringing.
 - **Pocket:** each note you play lands left (early) or right (late) of the click's line.
 
 ### The object
@@ -49,9 +53,11 @@ string, and shows what the setting does instead of naming it:
   Pulse's own numerals (`StrokeNumber.jsx`), one line per digit.
 - **One wheel:** it sets the tempo. Press a key and the wheel sets that key's value instead; the key
   stays down while it has the wheel, and lets go by itself after eight seconds.
-- **Two rows of five keys.** Light keys choose a value (meter, divide, swing, voice, level). Dark keys
-  are practice aids with a lamp (count, climb, gap, drone, pocket): one press switches the feature on
-  and shows its settings; pressed again while they show, it switches off.
+- **Two rows of five keys.** Light keys choose what is played (meter, divide, voice, groove, level).
+  Dark keys are practice aids with a lamp (count, climb, gap, pocket, tune): one press switches the
+  feature on and shows its settings; pressed again while they show, it switches off.
+- **Pocket and Tune are instruments to watch**, so their pages stay up until closed. On them the big
+  number is what is heard; the setting under the wheel is written small beneath its name.
 - **Several settings behind one key** are named on the glass (To · Step · Every) and chosen by
   touching the name. Nothing is reached by pressing a key a certain number of times.
 - **Tap pad:** big and dark, with dimples, so a thumb finds it without looking.
@@ -69,6 +75,11 @@ string, and shows what the setting does instead of naming it:
    "subdivision". A ghost note means what it means to a bassist: a soft note. Silent bars are a gap.
 6. **It has to sound like an instrument.** Every voice is designed, matched in loudness to the
    others, and loud. A metronome that cannot be heard over the bass has failed.
+
+### Listening
+An electric bass makes almost no sound in the room, so a microphone is the wrong way to hear one.
+The input that matters is a cable from an audio interface. A microphone is kept for uprights and amps.
+The same input serves the tuner and Pocket and is chosen in either. Nothing listened to is kept.
 
 ### Avoid
 Glows and gradients that mean nothing. More than one accent colour on the body. Cards, modals,

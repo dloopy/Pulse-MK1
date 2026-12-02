@@ -43,10 +43,8 @@ describe.each(VOICES.map((v) => v.id))('%s', (id) => {
 })
 
 describe('balance between voices', () => {
-  const plain = VOICES.filter((v) => v.id !== 'kit')
-
   it('an accent is louder than a beat, a ghost note much quieter', () => {
-    for (const { id } of plain) {
+    for (const { id } of VOICES) {
       expect(loud(id, 'down')).toBeGreaterThan(loud(id, 'accent'))
       expect(loud(id, 'accent')).toBeGreaterThan(loud(id, 'beat'))
       expect(loud(id, 'beat') - loud(id, 'soft')).toBeGreaterThan(8)
@@ -56,7 +54,7 @@ describe('balance between voices', () => {
 
   it('switching voice does not jump in loudness', () => {
     // Each voice is matched to the same target, then trimmed by its own `trim`.
-    for (const voice of plain) {
+    for (const voice of VOICES) {
       expect(loud(voice.id, 'beat') - voice.trim).toBeGreaterThan(-31)
       expect(loud(voice.id, 'beat') - voice.trim).toBeLessThan(-28)
     }
@@ -65,12 +63,5 @@ describe('balance between voices', () => {
   it('the shaker, which swells into the beat, is started early; a click is not', () => {
     expect(rendered.shaker.beat.lead).toBeGreaterThan(0.004)
     expect(rendered.click.beat.lead).toBeLessThan(0.001)
-  })
-
-  it('in the kit, the one is the kick and the hi-hat is the highest', () => {
-    const lows = (data) => { let sum = 0; for (let i = 1; i < data.length; i++) sum += Math.abs(data[i] - data[i - 1]); return sum / data.length / peak(data) }
-    // More movement between neighbouring samples means more high frequencies.
-    expect(lows(rendered.kit.down.data)).toBeLessThan(lows(rendered.kit.accent.data))
-    expect(lows(rendered.kit.accent.data)).toBeLessThan(lows(rendered.kit.beat.data))
   })
 })

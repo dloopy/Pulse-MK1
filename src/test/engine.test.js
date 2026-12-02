@@ -10,13 +10,15 @@ function fakeAudio() {
     value: 0, setValueAtTime() {}, setTargetAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {},
   })
   const node = () => ({ connect() {}, start() {}, stop() {}, gain: param(), frequency: param(), detune: param(), Q: param(), setPeriodicWave() {} })
+  const gains = []
   const ctx = {
-    currentTime: 0, sampleRate: 8000, state: 'running', outputLatency: 0, destination: {}, played,
-    createGain: node, createOscillator: node, createBiquadFilter: node, createWaveShaper: node,
+    currentTime: 0, sampleRate: 8000, state: 'running', outputLatency: 0, destination: {}, played, gains,
+    createGain: () => { const g = node(); g.gain.value = 1; gains.push(g); return g }, createOscillator: node, createBiquadFilter: node, createWaveShaper: node,
     createPeriodicWave: () => ({}),
     createBufferSource: () => {
       const source = { ...node(), buffer: null }
-      source.start = (at) => { source.record = { at, stopped: false }; played.push(source.record) }
+      source.connect = (gain) => { source.out = gain }
+      source.start = (at) => { source.record = { at, stopped: false, length: source.buffer.length, gain: source.out }; played.push(source.record) }
       source.stop = () => { source.record.stopped = true }
       return source
     },
@@ -150,6 +152,78 @@ describe('MetronomeEngine', () => {
     expect(queued.length).toBeGreaterThan(0)
     engine.stop()
     expect(queued.every((p) => p.stopped)).toBe(true)
+  })
+
+  it('Mix sets the level of the clicks between beats and leaves the beats alone', () => {
+    engine.configure(config({ bpm: 120, per: 2, mix: 100 }))
+    const ticks = run(engine, ctx, 0.8)
+    const levels = ctx.played.slice(0, ticks.length).map((p) => +p.gain.gain.value.toFixed(2))
+    expect(ticks.slice(0, 2).map((t) => t.kind)).toEqual(['down', 'sub'])
+    expect(levels.slice(0, 2)).toEqual([1, 2.51])
+  })
+
+  describe('with a drummer', () => {
+    const drumsAt = (ticks, bar, beat, sub) => ticks.find((t) => t.bar === bar && t.beat === beat && t.sub === sub)?.drums?.map((h) => h.drum)
+
+    it('plays the groove written for the meter, step by step', () => {
+      engine.configure(config({ bpm: 120, groove: { id: 'rock' } }))
+      const ticks = run(engine, ctx, 2.2)
+      expect(drumsAt(ticks, 0, 0, 0)).toEqual(['hat', 'kick'])
+      expect(drumsAt(ticks, 0, 0, 2)).toEqual(['hat'])
+      expect(drumsAt(ticks, 0, 1, 0)).toEqual(['hat', 'snare'])
+      expect(ticks.find((t) => t.beat === 0).kind).toBe('down')   // a kick plucks the string hardest
+      expect(ticks.find((t) => t.beat === 1 && t.sub === 0).kind).toBe('accent')
+      // the offbeat hat is half a beat after the beat
+      const [a, b] = ticks.filter((t) => t.bar === 0 && t.beat === 0)
+      expect(b.time - a.time).toBeCloseTo(0.25, 9)
+    })
+
+    it('the click stays silent unless it is asked to play on top', () => {
+      engine.configure(config({ bpm: 120, groove: { id: 'rock' } }))
+      run(engine, ctx, 0.6)
+      const drumsOnly = ctx.played.length
+      engine.stop()
+      ctx.played.length = 0
+      engine.configure(config({ bpm: 120, groove: { id: 'rock', click: true } }))
+      run(engine, ctx, 0.6, ctx.currentTime)
+      expect(ctx.played.length).toBeGreaterThan(drumsOnly)
+    })
+
+    it('counts in on the sticks', () => {
+      engine.configure(config({ bpm: 240, groove: { id: 'rock' }, count: { on: true, bars: 1 } }))
+      const ticks = run(engine, ctx, 1.5)
+      expect(ticks.slice(0, 4).every((t) => t.count)).toBe(true)
+      expect(ticks[4].drums.map((h) => h.drum)).toEqual(['hat', 'kick'])
+    })
+
+    it('drops out with the click in a silent bar', () => {
+      engine.configure(config({ bpm: 240, groove: { id: 'rock' }, gap: { on: true, bars: [false, true], drop: 0 } }))
+      const ticks = run(engine, ctx, 2.2)
+      expect(ticks.filter((t) => t.bar === 1).every((t) => t.silent === 'gap')).toBe(true)
+      expect(ticks.filter((t) => t.bar === 0 && t.sub === 0).every((t) => t.silent === null)).toBe(true)
+    })
+
+    it('a groove from another meter is ignored and the click plays', () => {
+      engine.configure(config({ bpm: 120, meter: '3/4', groove: { id: 'rock' } }))
+      const ticks = run(engine, ctx, 1)
+      expect(ticks[0].drums).toBeUndefined()
+      expect(ticks[0].kind).toBe('down')
+    })
+
+    it('Follow plays the accents set on the string', () => {
+      engine.configure(config({ bpm: 240, groove: { id: 'follow' }, accents: { '4/4': [3, 2, 3, 1] } }))
+      const ticks = run(engine, ctx, 1.2)
+      expect(ticks.slice(0, 4).map((t) => t.drums.map((h) => h.drum).join('+'))).toEqual(['kick+hat', 'hat', 'snare+hat', 'snare'])
+    })
+
+    it('plays one bar of a groove to audition it, and a new audition cuts the last', () => {
+      engine.configure(config({ bpm: 120, groove: { id: 'rock' } }))
+      engine.auditionGroove()
+      const first = [...ctx.played]
+      expect(first.length).toBe(8 + 2 + 3) // eight hats, two snares, three kicks
+      engine.auditionGroove()
+      expect(first.filter((p) => p.at > ctx.currentTime).every((p) => p.stopped)).toBe(true)
+    })
   })
 
   it('remembers when its clicks fell, for the pocket meter', () => {

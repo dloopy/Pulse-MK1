@@ -89,3 +89,49 @@ subtracts the current voice's measured leak into that band, and dates each note 
   with a fake microphone playing bass every 500 ms (reported 500 ms apart to about 1 ms).
 - **Still not verified:** how any of it sounds to a person; Pocket with a real bass, room and
   microphone; calibration through real speakers; iOS Safari.
+
+## Third round (2026-12-02, branch `feature/tuner-grooves-input`): input, tuner, drummer
+
+Feedback: Pocket cannot work on an electric bass through a microphone; what is Drone for; add a very
+good tuner (0.01 cent, strobe, mic and line in); add drum beats like the Boss DB-90; quality first.
+
+**Pocket.** The criticism was right: it was built on the wrong input. It now listens to any audio
+input, with line in (an interface) as the main case. Down a cable there is no click in the signal,
+so a second detector listens to the bite of each pluck above 700 Hz; that times notes played over a
+ringing one, which the body of the note hides. The microphone path is kept for uprights and amps.
+
+**Drone.** Its tuning-by-ear job is done better by a tuner. What is left is a root note to play
+against, which is real but small. It lost its key and became the tuner's Tone view, gaining an
+adjustable A4.
+
+**Tuner.** Approaches: autocorrelation alone (about a cent, not enough); zero-crossing timing
+(fragile on a bass's waveform); a coarse stage plus phase drift against a reference [chosen: it is
+what a strobe measures, and phase can be read far more finely than a peak can be placed].
+Measured on synthesised strings: under 0.001 cent on a steady note, 0.001 cent through hiss 20 dB
+under the note, within 0.01 cent after 0.2 s. Honest limits, stated in the README: a plucked string
+moves by more than that as it settles, and the interface's clock (typically within 0.1 cent) bounds
+absolute accuracy.
+
+**Drummer.** The Kit voice (accents mapped to drums) is replaced by Groove: 29 written grooves
+across all ten meters plus Follow, which keeps the old behaviour. Synthesised, not sampled; samples
+would sound more like a drummer but need files to be fetched and licensed, which is a decision for Dani.
+
+**From the Boss DB-90** (checked against retailer and Boss pages, not the manual): rhythm patterns
+[Groove]; note mixing, the level of each note value [Divide › Mix, one level for all clicks between
+beats]; reference tone [Tune › Tone, with A4]; Rhythm Coach via microphone or trigger [Pocket, Gap,
+Climb already cover it]; instrument input [line in for tuner and Pocket]. Not taken: 50 memories
+and loop play (the best candidate for next), spoken count, MIDI sync, monitoring the input through
+the headphones (an interface does that with no delay; a browser cannot).
+
+**Keys.** Still ten: Meter, Divide (Clicks · Swing · Mix), Voice, Groove, Level / Count, Climb, Gap,
+Pocket, Tune. Swing went back under Divide, and is also offered under Groove, where it applies.
+
+**Verified this round**
+- 232 tests: tuner accuracy on six strings and at five offsets, through noise, with a missing
+  fundamental, through a break in the signal; both note detectors; every groove and drum; the engine
+  playing grooves; the new settings and keys.
+- Headless Chrome with a fake input: the tuner read a tone 7.851 cents sharp as +7.85, followed A4,
+  switched inputs, and read an in-tune A as 0.00 with needle and strobe lit; Pocket on the line path
+  reported notes 500 ms apart to within ±3 ms.
+- **Not verified:** any sound by ear, drums included; a real bass through a real interface; real
+  microphones; calibration by loopback; iOS Safari.

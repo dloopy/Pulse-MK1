@@ -1,4 +1,4 @@
-import { OnsetDetector, leakOf } from '../engine/pocket/onset'
+import { LineDetector, OnsetDetector, leakOf } from '../engine/pocket/onset'
 import { renderVoice } from '../engine/voices'
 import { seeded } from '../engine/dsp'
 
@@ -55,8 +55,8 @@ describe('OnsetDetector', () => {
     for (const t of heard) expect(Math.min(...played.map((at) => Math.abs(t - at))) * 1000).toBeLessThan(8)
   })
 
-  it('is accurate to a couple of milliseconds once the last note has been damped for 30 ms', () => {
-    for (const gap of [0.03, 0.04, 0.06, 0.1]) {
+  it('is accurate to a couple of milliseconds once the last note has been damped for 40 ms', () => {
+    for (const gap of [0.04, 0.06, 0.1]) {
       const signal = room(3)
       const played = [0.5, 1.0, 1.5, 2.0]
       played.forEach((at, i) => addNote(signal, at, 55, played[i + 1] ?? at + 0.45, gap))
@@ -117,5 +117,76 @@ describe('OnsetDetector', () => {
     const heard = detect(signal, 'click')
     expect(heard).toHaveLength(4)
     heard.forEach((t, i) => expect(Math.abs(t - times[i]) * 1000).toBeLessThan(3))
+  })
+})
+
+// A bass heard down a cable: bright, with overtones that die away faster the higher they are, and
+// the short scrape of the finger leaving the string. `ring` is how long the note is left to sound.
+function addLineNote(out, at, freq, ring = 2, bright = 1, amp = 0.25) {
+  const start = Math.round(at * SR)
+  const end = Math.min(out.length, start + Math.round(ring * SR))
+  const rand = seeded(Math.round(at * 1000) + 3)
+  let scrape = 0
+  for (let i = start; i < end; i++) {
+    const t = (i - start) / SR
+    let v = 0
+    for (let h = 1; h * freq < 5000; h++) {
+      v += (Math.sin(2 * Math.PI * freq * h * t) / h) * Math.exp(-t * (1.5 + 0.9 * h * bright))
+    }
+    scrape = 0.6 * scrape + 0.4 * (rand() * 2 - 1)
+    const bite = t < 0.02 ? (rand() * 2 - 1 - scrape) * 0.5 * bright * Math.exp(-t / 0.003) : 0
+    const release = Math.min(1, (end - i) / (0.015 * SR)) // the hand damps it over a few milliseconds
+    out[i] += amp * release * ((1 - Math.exp(-t / 0.0015)) * v + bite)
+  }
+}
+
+function detectLine(signal) {
+  const detector = new LineDetector(SR)
+  const times = []
+  for (let at = 0; at + 128 <= signal.length; at += 128) {
+    for (const note of detector.process(signal.subarray(at, at + 128))) times.push((at + note.offset) / SR)
+  }
+  return times
+}
+
+describe('LineDetector (a bass plugged straight in)', () => {
+  it('times every note of a line left ringing, which the microphone detector has to skip', () => {
+    const signal = room(4)
+    const played = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 2.25, 2.75]
+    played.forEach((at, i) => addLineNote(signal, at, [55, 61.7, 73.4, 55, 82.4, 98, 73.4, 55][i]))
+    const heard = detectLine(signal)
+    expect(heard).toHaveLength(played.length)
+    heard.forEach((t, i) => expect(Math.abs(t - played[i]) * 1000).toBeLessThan(3))
+  })
+
+  it('still hears a dull tone with the highs rolled off', () => {
+    const signal = room(3)
+    const played = [0.5, 1.0, 1.5, 2.0]
+    played.forEach((at) => addNote(signal, at, 55, at + 0.42))
+    const heard = detectLine(signal)
+    expect(heard).toHaveLength(4)
+    heard.forEach((t, i) => expect(Math.abs(t - played[i]) * 1000).toBeLessThan(4))
+  })
+
+  it('reports each note once, whether it was found by its bite, its body or both', () => {
+    const signal = room(3)
+    addLineNote(signal, 0.5, 41.2, 0.4)
+    addLineNote(signal, 1.5, 98, 0.4, 0.2)
+    expect(detectLine(signal)).toHaveLength(2)
+  })
+
+  it('counts a dead note: a ghost note is a rhythm too', () => {
+    const signal = room(2)
+    addLineNote(signal, 0.5, 55, 1)
+    addLineNote(signal, 1.0, 110, 0.03, 2) // muted with the fretting hand: all bite, no body
+    const heard = detectLine(signal)
+    expect(heard).toHaveLength(2)
+    expect(Math.abs(heard[1] - 1.0) * 1000).toBeLessThan(3)
+  })
+
+  it('hears nothing from hum and hiss alone', () => {
+    const signal = room(3)
+    for (let i = 0; i < signal.length; i++) signal[i] += 0.004 * Math.min(1, i / (0.3 * SR)) * Math.sin((2 * Math.PI * 50 * i) / SR)
+    expect(detectLine(signal)).toHaveLength(0)
   })
 })

@@ -39,7 +39,8 @@ export function StrokeNumber({ value, x = 0, y = 0, height = 92, weight = 4.6, c
         const glyph = GLYPHS[ch]
         const at = cursor
         cursor += glyph.w + GAP
-        return <path key={i} d={glyph.d} pathLength="1" transform={`translate(${at} 0)`} />
+        // Keyed by the character as well as its place, so a digit that changes is drawn afresh.
+        return <path key={`${i}${ch}`} d={glyph.d} pathLength="1" transform={`translate(${at} 0)`} />
       })}
     </g>
   )

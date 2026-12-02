@@ -25,10 +25,19 @@ describe('sanitize', () => {
     expect(sanitize({ gap: { on: true, bars: [true, false, false], drop: 30 } }).gap).toEqual({ on: true, bars: [true, false, false], drop: 30 })
     expect(sanitize({ gap: { bars: [true], drop: 500 } }).gap).toEqual(defaults().gap)
   })
-  it('never comes back with sound or the microphone already on', () => {
-    const s = sanitize({ drone: { on: true, note: 3 }, pocket: { on: true, latency: 60 } })
-    expect(s.drone).toEqual({ on: false, note: 3 })
-    expect(s.pocket).toEqual({ on: false, latency: 60 })
+  it('never comes back with sound or an input already on', () => {
+    const s = sanitize({ tune: { on: true, mode: 'tone', tone: 3, a4: 442 }, pocket: { on: true, latency: 60, source: 'line' } })
+    expect(s.tune).toEqual({ on: false, mode: 'tone', target: -1, tone: 3, a4: 442 })
+    expect(s.pocket).toEqual({ on: false, latency: 60, source: 'line' })
+  })
+  it('keeps a known groove and input, and drops unknown ones', () => {
+    expect(sanitize({ groove: { id: 'funk', click: true } }).groove).toEqual({ id: 'funk', click: true })
+    expect(sanitize({ groove: { id: 'polka-metal' } }).groove).toEqual({ id: 'off', click: false })
+    expect(sanitize({ input: { deviceId: 'abc123' } }).input).toEqual({ deviceId: 'abc123' })
+    expect(sanitize({ input: { deviceId: 42 } }).input).toEqual({ deviceId: null })
+  })
+  it('a setup saved with the old Kit voice falls back to the click', () => {
+    expect(sanitize({ voice: 'kit' }).voice).toBe('click')
   })
 })
 

@@ -1,28 +1,28 @@
-// Runs in the audio thread: listens to the microphone and reports when each note starts,
+// Runs in the audio thread: listens to the input and reports when each note starts,
 // stamped with the audio clock.
-import { OnsetDetector } from './onset.js'
+import { createChannelPicker } from '../input/channel.js'
+import { createDetector } from './onset.js'
 
 const LEVEL_EVERY = 0.05 // seconds between input-level reports
 
 class PocketProcessor extends AudioWorkletProcessor {
   constructor() {
     super()
-    this.mode = 'bass'
-    this.leak = 0
-    this.detector = new OnsetDetector(sampleRate, this.mode, this.leak)
+    this.options = { source: 'mic', mode: 'bass', leak: 0 }
+    this.detector = createDetector(sampleRate, this.options)
+    this.pick = createChannelPicker()
     this.peak = 0
     this.nextLevelAt = 0
-    // { mode } switches between listening for the bass and for the click; { leak } says how much of
-    // the current click voice reaches the bass band.
+    // Any of { source, mode, leak }: what is plugged in, whether to listen for the bass or for the
+    // click (calibration), and how much of the current click voice reaches the bass band.
     this.port.onmessage = (e) => {
-      if (e.data.mode !== undefined) this.mode = e.data.mode
-      if (e.data.leak !== undefined) this.leak = e.data.leak
-      this.detector = new OnsetDetector(sampleRate, this.mode, this.leak)
+      this.options = { ...this.options, ...e.data }
+      this.detector = createDetector(sampleRate, this.options)
     }
   }
 
   process(inputs) {
-    const channel = inputs[0]?.[0]
+    const channel = this.pick(inputs[0])
     if (!channel) return true
     for (let i = 0; i < channel.length; i++) this.peak = Math.max(this.peak, Math.abs(channel[i]))
     for (const note of this.detector.process(channel)) {

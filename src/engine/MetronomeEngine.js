@@ -1,7 +1,9 @@
 // The metronome itself. It hands clicks to the audio clock a little ahead of time, so the timing
 // never depends on how busy the page is, and it keeps a record of what it scheduled so the screen can
 // draw exactly what is being heard.
-import { articulation, climbDirection, climbNext, droneFrequency, isGapBar, tickOffsets } from './music'
+import { DRUMS, DRUM_NAMES, STROKES, renderDrum } from './drums'
+import { activeGroove, followBeat, grooveBeat, hitKind } from './grooves'
+import { articulation, climbDirection, climbNext, isGapBar, subGain, tickOffsets, toneFrequency } from './music'
 import { KINDS, VOICES, renderVoice } from './voices'
 
 const LOOKAHEAD_SEC = 0.12  // how far ahead clicks are handed to the audio clock
@@ -10,7 +12,7 @@ const START_DELAY_SEC = 0.08
 const STALE_TICK_SEC = 0.25 // clicks older than this are dropped instead of drawn (tab was hidden)
 const CHOKE_SEC = 0.004     // how fast a ringing click is faded when the next one arrives
 const GRID_MEMORY = 128     // how many past click times are kept for the pocket meter
-const DRONE_LEVEL = 0.17
+const TONE_LEVEL = 0.17
 const LIMIT_KNEE = 0.82     // the output is untouched below this level
 
 const IDLE = Object.freeze({ running: false, phase: 'idle', bar: 0, beat: 0, frac: 0, rest: false })
@@ -72,13 +74,15 @@ export class MetronomeEngine {
     this.tickListeners = new Set()
     this.clock = null     // exists only while running
     this.voices = new Map() // voice id → { [kind]: { buffer, lead } }
+    this.kit = new Map()    // drum name → { [stroke]: { buffer, lead } }
+    this.preview = []       // sources of a groove being auditioned
     this.ringing = new Map() // choke group → gain node of the click still sounding
     this.sources = []     // every click handed to the audio clock that may still be sounding
-    this.drone = null
+    this.tone = null
   }
 
   // ── Configuration ──────────────────────────────────────────────────────────
-  // cfg: { bpm, meter, accents, per, swing, voice, level, count, climb, gap, drone }
+  // cfg: { bpm, meter, accents, per, swing, mix, voice, groove, level, count, climb, gap, tune }
   configure(cfg) {
     const prev = this.cfg
     this.cfg = cfg
@@ -88,7 +92,12 @@ export class MetronomeEngine {
     if (prev && prev.meter.id !== cfg.meter.id) this.beatNo = 0
     if (this.ctx) this._voice(cfg.voice)
     this._applyLevel()
-    this._applyDrone()
+    this._applyTone()
+  }
+
+  // The groove being played, or null when the click plays alone.
+  _groove() {
+    return activeGroove(this.cfg.groove.id, this.cfg.meter.id)
   }
 
   _resetClimb() {
@@ -108,7 +117,7 @@ export class MetronomeEngine {
       if (globalThis.navigator?.audioSession) {
         try { navigator.audioSession.type = 'playback' } catch { /* older Safari: nothing to set */ }
       }
-      // voices and drone → level → limiter → out
+      // voices, drums and tone → level → limiter → out
       this.limiter = this.ctx.createWaveShaper()
       this.limiter.curve = limiterCurve()
       this.limiter.oversample = '2x'
@@ -116,6 +125,7 @@ export class MetronomeEngine {
       this.master = this.ctx.createGain()
       this.master.connect(this.limiter)
       this.voices.clear()
+      this.kit.clear()
       this._applyLevel()
       if (this.cfg) this._voice(this.cfg.voice)
       this._renderRestWhenIdle()
@@ -124,32 +134,42 @@ export class MetronomeEngine {
     return this.ctx
   }
 
-  // The rendered buffers of a voice, built on first use.
-  _voice(id) {
-    let voice = this.voices.get(id)
-    if (!voice) {
-      const { ctx } = this
-      const rendered = renderVoice(id, ctx.sampleRate)
-      voice = {}
-      for (const kind of KINDS) {
-        const { data, lead } = rendered[kind]
-        const buffer = ctx.createBuffer(1, data.length, ctx.sampleRate)
-        buffer.copyToChannel(data, 0)
-        voice[kind] = { buffer, lead }
-      }
-      this.voices.set(id, voice)
+  // Turn a set of rendered sounds into buffers the audio clock can play.
+  _buffers(rendered, names) {
+    const { ctx } = this
+    const set = {}
+    for (const name of names) {
+      const { data, lead } = rendered[name]
+      const buffer = ctx.createBuffer(1, data.length, ctx.sampleRate)
+      buffer.copyToChannel(data, 0)
+      set[name] = { buffer, lead }
     }
-    return voice
+    return set
   }
 
-  // Build the other voices one at a time while nothing else is happening, so choosing one is instant.
+  // The rendered buffers of a voice, built on first use.
+  _voice(id) {
+    if (!this.voices.has(id)) this.voices.set(id, this._buffers(renderVoice(id, this.ctx.sampleRate), KINDS))
+    return this.voices.get(id)
+  }
+
+  // …and of one drum of the kit.
+  _drum(name) {
+    if (!this.kit.has(name)) this.kit.set(name, this._buffers(renderDrum(name, this.ctx.sampleRate), STROKES))
+    return this.kit.get(name)
+  }
+
+  // Build the other voices and the drums one at a time while nothing else is happening,
+  // so choosing one is instant.
   _renderRestWhenIdle() {
     const later = globalThis.requestIdleCallback ?? ((fn) => setTimeout(fn, 60))
     const next = () => {
       if (!this.ctx) return
-      const missing = VOICES.find((v) => !this.voices.has(v.id))
-      if (!missing) return
-      this._voice(missing.id)
+      const voice = VOICES.find((v) => !this.voices.has(v.id))
+      const drum = DRUM_NAMES.find((name) => !this.kit.has(name))
+      if (voice) this._voice(voice.id)
+      else if (drum) this._drum(drum)
+      else return
       later(next)
     }
     later(next)
@@ -161,21 +181,23 @@ export class MetronomeEngine {
     this.master.gain.setTargetAtTime(gain, this.ctx.currentTime, 0.015)
   }
 
-  _applyDrone() {
+  // The reference tone: sounding whenever the tuner is on and set to play rather than listen.
+  _applyTone() {
     if (!this.cfg) return
-    if (!this.cfg.drone.on) {
-      if (this.drone) {
-        const { ctx, drone } = this
-        drone.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.06)
-        drone.oscs.forEach((o) => o.stop(ctx.currentTime + 0.5))
-        this.drone = null
+    const { tune } = this.cfg
+    if (!tune.on || tune.mode !== 'tone') {
+      if (this.tone) {
+        const { ctx, tone } = this
+        tone.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.06)
+        tone.oscs.forEach((o) => o.stop(ctx.currentTime + 0.5))
+        this.tone = null
       }
       return
     }
     const ctx = this.unlock()
     if (!ctx) return
-    const freq = droneFrequency(this.cfg.drone.note)
-    if (!this.drone) {
+    const freq = toneFrequency(tune.tone, tune.a4)
+    if (!this.tone) {
       // A bowed-bass kind of tone: a fundamental with a strong second and third partial so the pitch
       // survives small speakers, from two oscillators a few cents apart so it moves like a real string.
       const partials = [0, 1, 0.62, 0.45, 0.28, 0.2, 0.12, 0.08, 0.05, 0.03]
@@ -196,39 +218,57 @@ export class MetronomeEngine {
         osc.start()
         return osc
       })
-      gain.gain.setTargetAtTime(DRONE_LEVEL, ctx.currentTime, 0.09)
-      this.drone = { gain, oscs }
+      gain.gain.setTargetAtTime(TONE_LEVEL, ctx.currentTime, 0.09)
+      this.tone = { gain, oscs }
     } else {
-      this.drone.oscs.forEach((osc) => osc.frequency.setTargetAtTime(freq, ctx.currentTime, 0.02))
+      this.tone.oscs.forEach((osc) => osc.frequency.setTargetAtTime(freq, ctx.currentTime, 0.02))
     }
   }
 
-  // Start one click of the current voice so that it is heard at `time`.
-  _play(kind, time, voiceId = this.cfg.voice) {
+  // Hand one sound to the audio clock so that it is heard at `time`. A sound in a choke `group`
+  // cuts off the one before it in that group, as it would on a real instrument.
+  _start({ buffer, lead }, time, group, level = 1) {
     const { ctx } = this
-    const { buffer, lead } = this._voice(voiceId)[kind]
     const source = ctx.createBufferSource()
     source.buffer = buffer
     const gain = ctx.createGain()
+    if (level !== 1) gain.gain.value = level
     source.connect(gain)
     gain.connect(this.master)
     const start = Math.max(ctx.currentTime, time - lead)
     source.start(start)
     const now = ctx.currentTime
     this.sources = this.sources.filter((item) => item.end > now)
-    this.sources.push({ source, gain, start, end: start + buffer.duration })
+    const item = { source, gain, start, end: start + buffer.duration }
+    this.sources.push(item)
 
-    // A new click cuts off the one before it, as it would on a real drum. In the kit only the hi-hat
-    // is cut by the next hi-hat; kick and snare ring.
-    const group = voiceId !== 'kit' ? voiceId : (kind === 'beat' || kind === 'sub') ? 'kit-hat' : null
     if (group) {
       const before = this.ringing.get(group)
       if (before) {
-        before.gain.setValueAtTime(1, Math.max(ctx.currentTime, start - CHOKE_SEC))
+        before.gain.setValueAtTime(before.gain.value, Math.max(ctx.currentTime, start - CHOKE_SEC))
         before.gain.linearRampToValueAtTime(0, Math.max(ctx.currentTime, start))
       }
       this.ringing.set(group, gain)
     }
+    return item
+  }
+
+  // One click of a voice. The clicks between beats are scaled by Mix.
+  _play(kind, time, voiceId = this.cfg.voice) {
+    return this._start(this._voice(voiceId)[kind], time, voiceId, kind === 'sub' ? subGain(this.cfg.mix) : 1)
+  }
+
+  // The drums of one step of a groove. Hi-hats cut each other off; kick and snare ring.
+  _hit(hits, time) {
+    return hits.map(({ drum, stroke }) => this._start(this._drum(drum)[stroke], time, DRUMS[drum].choke ?? null))
+  }
+
+  // What one beat of the groove plays: [{ at, hits }], one entry per step.
+  _grooveBeat(groove, bar, beat) {
+    const { cfg } = this
+    return groove.follows
+      ? followBeat(cfg.accents[beat] ?? 2, beat, cfg.per, cfg.swing)
+      : grooveBeat(groove, bar, beat, cfg.meter.n, cfg.swing)
   }
 
   // One click right now, so a voice or a level can be heard while setting it.
@@ -237,6 +277,32 @@ export class MetronomeEngine {
     if (!ctx || this.running || !this.cfg) return
     this._play(kind, ctx.currentTime + 0.02)
     this._emit({ time: 0, bar: 0, beat: 0, sub: 0, at: 0, kind, silent: null, count: false })
+  }
+
+  // One bar of the chosen groove, so it can be heard while choosing it. A new audition replaces the last.
+  auditionGroove() {
+    const ctx = this.unlock()
+    this.stopAudition()
+    const groove = this.cfg && this._groove()
+    if (!ctx || this.running || !groove) return
+    const dur = 60 / this.cfg.bpm
+    const first = ctx.currentTime + 0.06
+    for (let beat = 0; beat < this.cfg.meter.n; beat++) {
+      for (const { at, hits } of this._grooveBeat(groove, 0, beat)) {
+        this.preview.push(...this._hit(hits, first + (beat + at) * dur))
+      }
+    }
+  }
+
+  stopAudition() {
+    if (this.ctx) {
+      const now = this.ctx.currentTime
+      for (const { source, gain, start } of this.preview) {
+        if (start > now) source.stop()
+        else gain.gain.setTargetAtTime(0, now, 0.012)
+      }
+    }
+    this.preview = []
   }
 
   // A run of plain clicks at known times, for measuring the delay to the microphone.
@@ -256,6 +322,11 @@ export class MetronomeEngine {
   start() {
     const ctx = this.unlock()
     if (!ctx || this.running) return
+    this.stopAudition()
+    // Any drum the groove needs is built before the first beat is due, not during it.
+    const groove = this._groove()
+    if (groove) for (const name of groove.follows ? ['kick', 'snare', 'hat'] : Object.keys(groove.rows)) this._drum(name)
+    if (groove) this._drum('rim')
     this.running = true
     this.beats = []
     this.pending = []
@@ -297,8 +368,9 @@ export class MetronomeEngine {
     this.stop()
     this.ctx?.close?.()
     this.ctx = null
-    this.drone = null
+    this.tone = null
     this.voices.clear()
+    this.kit.clear()
   }
 
   // ── Scheduler ──────────────────────────────────────────────────────────────
@@ -316,14 +388,16 @@ export class MetronomeEngine {
     const { cfg } = this
     const time = this.nextTime
     const n = cfg.meter.n
+    const groove = this._groove()
 
     if (this.countDone < this.countTotal) {
-      // Count-in: plain beats in the chosen voice, no divisions, nothing silenced.
+      // Count-in: plain beats, no divisions, nothing silenced. A drummer counts in on the sticks.
       const beat = this.countDone % n
       const dur = 60 / this.live
       const kind = beat === 0 ? 'down' : 'beat'
       if (sound) {
-        this._play(kind, time)
+        if (groove) this._hit([{ drum: 'rim', stroke: beat === 0 ? 'hard' : 'medium' }], time)
+        else this._play(kind, time)
         this.beats.push({ time, dur, phase: 'count', bar: 0, beat, rest: false, bpm: this.live, countBeat: this.countDone, sounds: true, nextSounds: true })
         this.pending.push({ time, bar: 0, beat, sub: 0, at: 0, kind, silent: null, count: true })
       }
@@ -351,23 +425,48 @@ export class MetronomeEngine {
     this.nextDropped = cfg.gap.on && cfg.gap.drop > 0 && this.random() < cfg.gap.drop / 100
 
     if (sound) {
+      const hushed = rest ? 'gap' : dropped ? 'drop' : null
       const beatKind = articulation(cfg.accents[beat] ?? 2, beat)
-      tickOffsets(cfg.per, cfg.swing).forEach((at, sub) => {
-        const kind = sub > 0 ? 'sub' : beatKind
-        const silent = rest ? 'gap' : dropped ? 'drop' : kind === null ? 'mute' : null
-        const tickTime = time + at * dur
-        if (!silent) this._play(kind, tickTime)
-        this.pending.push({ time: tickTime, bar, beat, sub, at, kind, silent, count: false })
-        this.grid.push(tickTime)
-      })
+      let sounds = false
+
+      if (groove) {
+        // The drummer. Each step of the groove is drawn on the string by its heaviest drum.
+        for (const [sub, { at, hits }] of this._grooveBeat(groove, bar, beat).entries()) {
+          const tickTime = time + at * dur
+          const silent = hushed ?? (hits.length === 0 ? 'mute' : null)
+          if (!silent) this._hit(hits, tickTime)
+          if (sub === 0) sounds = !silent
+          if (hits.length > 0 || sub === 0) {
+            this.pending.push({ time: tickTime, bar, beat, sub, at, kind: hits.length ? hitKind(hits) : null, silent, count: false, drums: hits })
+          }
+          this.grid.push(tickTime)
+        }
+      }
+      if (!groove || cfg.groove.click) {
+        // The click: alone, or kept on top of the drums.
+        tickOffsets(cfg.per, cfg.swing).forEach((at, sub) => {
+          const kind = sub > 0 ? 'sub' : beatKind
+          const silent = hushed ?? (kind === null ? 'mute' : null)
+          const tickTime = time + at * dur
+          if (!silent) this._play(kind, tickTime)
+          if (!groove) {
+            if (sub === 0) sounds = !silent
+            this.pending.push({ time: tickTime, bar, beat, sub, at, kind, silent, count: false })
+            this.grid.push(tickTime)
+          }
+        })
+      }
       if (this.grid.length > GRID_MEMORY) this.grid.splice(0, this.grid.length - GRID_MEMORY)
 
+      // Whether the next beat will sound, so a drawn stick can wind up for it or stay down.
       const nextBeat = (beat + 1) % n
       const nextBar = nextBeat === 0 ? bar + 1 : bar
-      const nextSounds = (cfg.accents[nextBeat] ?? 2) > 0 && !isGapBar(nextBar, cfg.gap) && !this.nextDropped
+      const nextPlays = groove
+        ? this._grooveBeat(groove, nextBar, nextBeat)[0].hits.length > 0
+        : (cfg.accents[nextBeat] ?? 2) > 0
       this.beats.push({
-        time, dur, phase: 'play', bar, beat, rest, bpm: this.live, nextSounds,
-        sounds: !rest && !dropped && beatKind !== null,
+        time, dur, phase: 'play', bar, beat, rest, bpm: this.live, sounds,
+        nextSounds: nextPlays && !isGapBar(nextBar, cfg.gap) && !this.nextDropped,
         climbBar: this.barsAtTempo, climbEvery: cfg.climb.every,
       })
     }

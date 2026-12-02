@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { DRONE_NOTES, getMeter, nextLevel, tapTempo } from '../engine/music'
+import { activeGroove } from '../engine/grooves'
+import { TONE_NOTES, getMeter, nextLevel, tapTempo } from '../engine/music'
 import { getVoice } from '../engine/voices'
 import { useEngine } from '../hooks/useEngine'
+import { useInput } from '../hooks/useInput'
 import { usePocket } from '../hooks/usePocket'
 import { useStageScale } from '../hooks/useStageScale'
-import { KEYS, TEMPO, getKey, stepField } from '../state/params'
+import { useTuner } from '../hooks/useTuner'
+import { KEYS, TEMPO, fieldRange, getKey, pocketSource, stepField } from '../state/params'
 import { FINISHES, accentsFor, loadSettings, saveSettings, setAccent, toggleGapBar } from '../state/settings'
 import { KeyCap, TapPad } from './Controls'
 import { Screen } from './Screen'
@@ -29,16 +32,31 @@ export function Pulse() {
   )
   const { engine, transport, toggle } = useEngine(config)
 
-  const pocketMeter = usePocket(engine, {
+  // The audio input is shared by Pocket and the tuner. `runtime` is what the settings table needs
+  // to know that is not a setting: which inputs exist right now.
+  const { input, inputs, refresh: refreshInputs } = useInput(engine)
+  const runtime = useMemo(() => ({ inputs }), [inputs])
+
+  const pocketMeter = usePocket(engine, input, {
     on: settings.pocket.on,
+    deviceId: settings.input.deviceId,
+    source: pocketSource(settings, runtime),
     voice: settings.voice,
     latencyMs: settings.pocket.latency,
     // Until it has been measured, start from what the browser says the delay is.
     onEstimate: (ms) => setSettings((s) => (s.pocket.latency === null ? { ...s, pocket: { ...s.pocket, latency: ms } } : s)),
+    onOpen: refreshInputs, // the browser only names its inputs once one has been allowed
   })
   const pocket = { ...pocketMeter, message: pocketMessage }
-  // The Pocket lamp is only lit while the microphone is really open.
-  const listening = ['starting', 'listening', 'calibrating'].includes(pocketMeter.status)
+  // The Pocket lamp is only lit while the input is really open.
+  const pocketOpen = ['starting', 'listening', 'calibrating'].includes(pocketMeter.status)
+
+  // The tuner listens only while its page shows a needle or a strobe; set to play a tone, it sounds instead.
+  const tuner = useTuner(engine, input, {
+    on: settings.tune.on && settings.tune.mode !== 'tone',
+    deviceId: settings.input.deviceId,
+    onOpen: refreshInputs,
+  })
 
   useEffect(() => { saveSettings(settings) }, [settings])
   useEffect(() => { document.documentElement.dataset.finish = settings.finish }, [settings.finish])
@@ -46,11 +64,14 @@ export function Pulse() {
   const field = focus ? getKey(focus.key).fields[focus.field] : TEMPO
   // The handlers below are stable; they read whatever is current through this.
   const now = useRef({})
-  now.current = { settings, focus, field, running: transport.running }
+  now.current = { settings, focus, field, runtime, running: transport.running }
 
   // ── The wheel goes back to tempo when a setting is left alone ──────────────
+  // Pocket and the tuner are watched, not set, so their pages stay until they are closed.
   const armReturn = useCallback(() => {
     clearTimeout(returnTimer.current)
+    const open = now.current.focus
+    if (open && getKey(open.key).sticky) return
     returnTimer.current = setTimeout(() => setFocus(null), RETURN_MS)
   }, [])
   useEffect(() => {
@@ -61,7 +82,7 @@ export function Pulse() {
 
   const turn = useCallback((steps) => {
     armReturn()
-    setSettings((s) => stepField(s, now.current.field, steps))
+    setSettings((s) => stepField(s, now.current.field, steps, now.current.runtime))
   }, [armReturn])
 
   // A light key opens its setting, and closes it when pressed again. A dark key switches its feature
@@ -121,23 +142,35 @@ export function Pulse() {
     return () => clearTimeout(id)
   }, [pocketMessage])
 
+  // A tuner left listening while its page is away would hold the input open for nothing, so leaving
+  // the page switches it off. Playing a tone is different: that is meant to go on under the click.
+  useEffect(() => {
+    if (focus?.key === 'tune') return
+    setSettings((s) => (s.tune.on && s.tune.mode !== 'tone' ? { ...s, tune: { ...s.tune, on: false } } : s))
+  }, [focus])
+
   // A fresh run starts with a clean pocket meter.
   const clearPocket = pocketMeter.clear
   useEffect(() => { if (transport.running) clearPocket() }, [transport.running, clearPocket])
 
-  // Hear a voice as soon as it is chosen, and the level as it is set.
-  const heard = useRef({ voice: settings.voice, level: settings.level })
+  // Hear a voice as soon as it is chosen, a groove once the wheel pauses on it, and the level as it is set.
+  const grooveId = activeGroove(settings.groove.id, settings.meter)?.id ?? null
+  const heard = useRef({ voice: settings.voice, level: settings.level, mix: settings.mix, groove: grooveId })
   useEffect(() => {
     const before = heard.current
-    heard.current = { voice: settings.voice, level: settings.level }
+    heard.current = { voice: settings.voice, level: settings.level, mix: settings.mix, groove: grooveId }
     if (before.voice !== settings.voice) {
       engine.audition('down')
       return undefined
     }
-    if (before.level === settings.level) return undefined
-    const id = setTimeout(() => engine.audition('beat'), 90) // once the wheel pauses, not on every step
+    let play = null
+    if (before.groove !== grooveId) play = grooveId ? () => engine.auditionGroove() : () => engine.stopAudition()
+    else if (before.level !== settings.level) play = () => (grooveId ? engine.auditionGroove() : engine.audition('beat'))
+    else if (before.mix !== settings.mix) play = () => engine.audition('sub')
+    if (!play) return undefined
+    const id = setTimeout(play, 110) // once the wheel pauses, not on every step
     return () => clearTimeout(id)
-  }, [engine, settings.voice, settings.level])
+  }, [engine, settings.voice, settings.level, settings.mix, grooveId])
 
   // ── Keyboard: the same controls, without reaching for the mouse ────────────
   useEffect(() => {
@@ -173,12 +206,14 @@ export function Pulse() {
     return () => window.removeEventListener('keydown', onKey)
   }, [toggle, turn, tap, pressKey, selectField])
 
-  const shown = focus ? field.show(settings) : null
+  const shown = focus ? field.show(settings, runtime) : null
   const valueText = shown ? [shown.value, shown.unit].filter(Boolean).join(' ') : `${settings.bpm} beats per minute`
+  const range = fieldRange(field, settings, runtime)
+  const groove = activeGroove(settings.groove.id, settings.meter)
   const summary = [
-    `${settings.bpm} beats per minute`, settings.meter, getVoice(settings.voice).label,
+    `${settings.bpm} beats per minute`, settings.meter, groove ? `${groove.label} groove` : getVoice(settings.voice).label,
     transport.running ? 'running' : 'stopped',
-    settings.drone.on && `drone ${DRONE_NOTES[settings.drone.note]}`,
+    settings.tune.on && settings.tune.mode === 'tone' && `tone ${TONE_NOTES[settings.tune.tone]}`,
   ].filter(Boolean).join(', ')
 
   return (
@@ -192,7 +227,8 @@ export function Pulse() {
           </header>
 
           <Screen
-            settings={settings} transport={transport} focus={focus} engine={engine} pocket={pocket}
+            settings={settings} transport={transport} focus={focus} engine={engine} runtime={runtime}
+            pocket={pocket} tuner={tuner}
             onBeatTap={tapBeat} onField={selectField} onGapBar={tapGapBar} onCalibrate={calibrate}
           />
           <p className="sr-only" role="status">{summary}</p>
@@ -202,14 +238,14 @@ export function Pulse() {
               <KeyCap
                 key={key.id} label={key.label} selected={focus?.key === key.id}
                 tone={key.isOn ? 'dark' : 'light'} hasLamp={Boolean(key.isOn)}
-                lit={(key.isOn?.(settings) ?? false) && !(key.id === 'pocket' && !listening)}
+                lit={(key.isOn?.(settings) ?? false) && !(key.id === 'pocket' && !pocketOpen)}
                 onPress={() => pressKey(key.id)}
               />
             ))}
           </div>
 
           <Wheel
-            ref={wheelRef} engine={engine} field={field} value={field.read(settings)} valueText={valueText}
+            ref={wheelRef} engine={engine} field={field} range={range} value={field.read(settings, runtime)} valueText={valueText}
             label={focus ? getKey(focus.key).label : 'Tempo'} running={transport.running}
             onStep={turn} onToggle={toggle}
           />

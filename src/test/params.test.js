@@ -1,4 +1,4 @@
-import { KEYS, TEMPO, getKey, stepField } from '../state/params'
+import { KEYS, TEMPO, fieldRange, getKey, pocketSource, stepField } from '../state/params'
 import { sanitize } from '../state/settings'
 import { accumulate } from '../hooks/useRotary'
 import { fitScale } from '../hooks/useStageScale'
@@ -37,20 +37,60 @@ describe('stepField', () => {
 })
 
 describe('keys', () => {
+  const runtime = { inputs: [{ deviceId: 'aaa', label: 'Scarlett 2i2 USB' }, { deviceId: 'bbb', label: 'MacBook Pro Microphone' }] }
+
   it('every field can read, show and write valid settings', () => {
     for (const key of KEYS) {
       for (const field of key.fields) {
-        const value = field.read(base)
-        expect(value).toBeGreaterThanOrEqual(field.min)
-        expect(value).toBeLessThanOrEqual(field.max)
-        expect(typeof field.show(base).value).toBe('string')
-        for (const v of [field.min, field.max]) {
-          const next = field.write(base, v)
-          expect(field.read(next)).toBe(v)
+        const { min, max } = fieldRange(field, base, runtime)
+        const value = field.read(base, runtime)
+        expect(value, `${key.id}.${field.id}`).toBeGreaterThanOrEqual(min)
+        expect(value, `${key.id}.${field.id}`).toBeLessThanOrEqual(max)
+        expect(typeof field.show(base, runtime).value).toBe('string')
+        for (const v of [min, max]) {
+          const next = field.write(base, v, runtime)
+          expect(field.read(next, runtime), `${key.id}.${field.id}`).toBe(v)
           expect(sanitize(next)).toEqual(next)
         }
       }
     }
+  })
+  it('Groove offers only the grooves written for the meter, plus Follow and the plain click', () => {
+    const beat = getKey('groove').fields[0]
+    const names = (s) => Array.from({ length: fieldRange(beat, s).max + 1 }, (_, v) => beat.show(beat.write(s, v)).value)
+    expect(names(base)).toContain('Funk')
+    expect(names(base)[0]).toBe('Click')
+    expect(names({ ...base, meter: '3/4' })).toEqual(['Click', 'Waltz', 'Jazz waltz', 'Follow'])
+  })
+  it('a groove from another meter steps aside when the meter changes', () => {
+    const funk = { ...base, groove: { id: 'funk', click: false } }
+    const beat = getKey('groove').fields[0]
+    expect(beat.show(funk).value).toBe('Funk')
+    expect(beat.show({ ...funk, meter: '7/8' }).value).toBe('Click')
+    expect(beat.show({ ...funk, meter: '7/8' }).note).toMatch(/2 grooves in 7\/8/)
+  })
+  it('the tuner aims at Auto or a fixed note while listening, and picks the note to play in tone mode', () => {
+    const note = getKey('tune').fields.find((f) => f.id === 'note')
+    expect(fieldRange(note, base).min).toBe(-1)
+    expect(note.show(base).value).toBe('Auto')
+    const tone = { ...base, tune: { ...base.tune, mode: 'tone' } }
+    expect(fieldRange(note, tone).min).toBe(0)
+    expect(note.show(tone).value).toBe('A')
+    expect(note.show(tone).note).toMatch(/Open A string · 110\.0 Hz/)
+    expect(note.show({ ...tone, tune: { ...tone.tune, a4: 442 } }).note).toMatch(/110\.5 Hz/)
+  })
+  it('the input list is the system default plus whatever the browser offers', () => {
+    const input = getKey('pocket').fields.find((f) => f.id === 'input')
+    expect(fieldRange(input, base, runtime).max).toBe(2)
+    const chosen = input.write(base, 1, runtime)
+    expect(chosen.input.deviceId).toBe('aaa')
+    expect(input.show(chosen, runtime).value).toBe('Scarlett 2i2 USB')
+  })
+  it('Pocket guesses a cable from an interface and a microphone from a built-in input', () => {
+    expect(pocketSource(base, runtime)).toBe('mic') // the system default
+    expect(pocketSource({ ...base, input: { deviceId: 'aaa' } }, runtime)).toBe('line')
+    expect(pocketSource({ ...base, input: { deviceId: 'bbb' } }, runtime)).toBe('mic')
+    expect(pocketSource({ ...base, input: { deviceId: 'bbb' }, pocket: { ...base.pocket, source: 'line' } }, runtime)).toBe('line')
   })
   it('a key with several settings names each one', () => {
     for (const key of KEYS) {

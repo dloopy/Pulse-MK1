@@ -4,7 +4,7 @@ import { useRotary } from '../hooks/useRotary'
 const TICKS = 60
 
 // The one wheel. Turning it changes whatever the screen is showing; its centre starts and stops the click.
-export const Wheel = forwardRef(function Wheel({ engine, field, value, valueText, label, running, onStep, onToggle }, ref) {
+export const Wheel = forwardRef(function Wheel({ engine, field, range, value, valueText, label, running, onStep, onToggle }, ref) {
   const ringRef = useRef(null)
   const turnRef = useRef(null)
   const glowRef = useRef(null)
@@ -38,7 +38,7 @@ export const Wheel = forwardRef(function Wheel({ engine, field, value, valueText
       </svg>
       <div
         ref={ringRef} className="wheel-ring" role="slider" tabIndex={0}
-        aria-label={label} aria-valuemin={field.min} aria-valuemax={field.max} aria-valuenow={value} aria-valuetext={valueText}
+        aria-label={label} aria-valuemin={range.min} aria-valuemax={range.max} aria-valuenow={value} aria-valuetext={valueText}
         onPointerUp={(e) => e.currentTarget.blur()}
       >
         <div ref={turnRef} className="wheel-turn"><span className="wheel-dimple" /></div>

@@ -132,6 +132,11 @@
 .key-lamp[data-lit='true'] {
   background: var(--live);
   box-shadow: 0 0 6px 1px color-mix(in srgb, var(--live) 70%, transparent), inset 0 0 1px #fff;
+  animation: lamp-on 0.45s var(--ease-out);
+}
+/* A lamp flares a little as it comes on, the way a filament does */
+@keyframes lamp-on {
+  from { box-shadow: 0 0 14px 4px color-mix(in srgb, var(--live) 90%, transparent), inset 0 0 1px #fff; filter: brightness(1.5); }
 }
 
 /* The practice row is dark, like the tap pad: lamps read better on it, and the two rows tell apart at a glance. */

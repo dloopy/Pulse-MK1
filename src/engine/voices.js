@@ -13,10 +13,10 @@ export const KINDS = ['down', 'accent', 'beat', 'soft', 'sub']
 
 // Loudness of each articulation relative to a normal beat, in dB.
 const KIND_DB = { down: 5, accent: 3, beat: 0, soft: -11, sub: -8 }
-const TARGET_DB = -29.5  // K-weighted energy of a normal beat
-const CEILING = 0.89     // no buffer peaks above -1 dBFS
+export const TARGET_DB = -29.5  // K-weighted energy of a normal beat
+const CEILING = 0.89            // no buffer peaks above -1 dBFS
 
-const buf = (sr, seconds) => new Float32Array(Math.ceil(sr * seconds))
+export const buf = (sr, seconds) => new Float32Array(Math.ceil(sr * seconds))
 const pick = (kind, values) => values[KINDS.indexOf(kind)]
 
 // ── Recipes ──────────────────────────────────────────────────────────────────
@@ -56,7 +56,7 @@ function wood(sr, kind, rand) {
 }
 
 // Claves: almost a pure note, hard and penetrating. It cuts through a loud bass.
-function clave(sr, kind, rand) {
+export function clave(sr, kind, rand) {
   const out = buf(sr, 0.26)
   const f = pick(kind, [2640, 2500, 2360, 2360, 2420])
   const len = pick(kind, [1.1, 1, 0.9, 0.6, 0.5])
@@ -67,7 +67,7 @@ function clave(sr, kind, rand) {
 }
 
 // A cross-stick on the rim of a snare: a dry crack with a little shell behind it.
-function rim(sr, kind, rand) {
+export function rim(sr, kind, rand) {
   const out = buf(sr, 0.16)
   const p = pick(kind, [1.06, 1.02, 1, 0.97, 1])
   const len = pick(kind, [1.1, 1, 0.95, 0.7, 0.6])
@@ -80,7 +80,7 @@ function rim(sr, kind, rand) {
 }
 
 // The drum-machine cowbell: two square waves a fifth-and-a-bit apart, through a band-pass.
-function bell(sr, kind) {
+export function bell(sr, kind) {
   const out = buf(sr, 0.5)
   const r = pick(kind, [1.12, 1, 0.9, 0.9, 0.95])
   const len = pick(kind, [1.15, 1, 0.85, 0.5, 0.4])
@@ -96,7 +96,7 @@ function bell(sr, kind) {
 
 // Six clashing square waves and a little hiss, the classic closed hi-hat.
 const HAT_PARTIALS = [205.3, 304.4, 369.6, 522.7, 540, 800]
-function hatLayer(sr, seconds, rand, tau, bright = 1) {
+export function hatLayer(sr, seconds, rand, tau, bright = 1) {
   const out = buf(sr, seconds)
   for (const f of HAT_PARTIALS) addSquare(out, sr, f * 1.34, 0.18)
   filterInPlace(out, biquad('bandpass', 7600 * bright, 1.1, sr))
@@ -110,7 +110,7 @@ function hat(sr, kind, rand) {
 }
 
 // A shaker: the sound builds up to the beat instead of starting on it.
-function shaker(sr, kind, rand) {
+export function shaker(sr, kind, rand) {
   const out = buf(sr, 0.24)
   addNoise(out, sr, rand, {
     amp: 1, tau: pick(kind, [0.04, 0.034, 0.028, 0.018, 0.02]), swell: pick(kind, [0.014, 0.012, 0.01, 0.008, 0.007]),
@@ -120,7 +120,7 @@ function shaker(sr, kind, rand) {
 }
 
 // A bass drum: a note that falls from a thump to a sub, driven so its overtones reach small speakers.
-function kickLayer(sr, seconds, rand, { from, to, fall, tau, drive, tick }) {
+export function kickLayer(sr, seconds, rand, { from, to, fall, tau, drive, tick }) {
   const out = buf(sr, seconds)
   addPartial(out, sr, { freq: from, endFreq: to, bendTau: fall, amp: 1, tau, attack: 0.0006 })
   saturate(out, drive, 0.18)
@@ -136,38 +136,6 @@ function kick(sr, kind, rand) {
   })
 }
 
-function snareLayer(sr, seconds, rand, { body, wires, snap }) {
-  const out = buf(sr, seconds)
-  addPartial(out, sr, { freq: 185, amp: 0.8 * body, tau: 0.055, bend: 0.3, bendTau: 0.008 })
-  addPartial(out, sr, { freq: 332, amp: 0.4 * body, tau: 0.035, bend: 0.2, bendTau: 0.006 })
-  addNoise(out, sr, rand, { amp: wires, tau: 0.075, filters: [['highpass', 1300, 0.7], ['lowpass', 9500, 0.7]] })
-  addNoise(out, sr, rand, { amp: snap, tau: 0.004, filters: [['highpass', 3000, 0.7]] })
-  return saturate(out, 1.4)
-}
-
-function mixInto(out, layer, gain) {
-  for (let i = 0; i < Math.min(out.length, layer.length); i++) out[i] += gain * layer[i]
-  return out
-}
-
-// A small drum kit. The beat's level picks the drum: kick on the one, snare on other accents,
-// hi-hat on normal beats and between them, and a ghost stroke on the snare for soft beats.
-function kit(sr, kind, rand) {
-  const out = buf(sr, 0.8)
-  if (kind === 'down') {
-    mixInto(out, kickLayer(sr, 0.8, rand, { from: 180, to: 48, fall: 0.03, tau: 0.13, drive: 2.3, tick: 0.4 }), 1)
-    mixInto(out, hatLayer(sr, 0.2, rand, 0.03), 0.3)
-  } else if (kind === 'accent') {
-    mixInto(out, snareLayer(sr, 0.4, rand, { body: 1, wires: 0.75, snap: 0.6 }), 1)
-    mixInto(out, hatLayer(sr, 0.2, rand, 0.03), 0.22)
-  } else if (kind === 'soft') {
-    mixInto(out, snareLayer(sr, 0.3, rand, { body: 0.5, wires: 0.55, snap: 0.15 }), 1)
-  } else {
-    mixInto(out, hatLayer(sr, 0.2, rand, kind === 'beat' ? 0.03 : 0.016), 1)
-  }
-  return out
-}
-
 // `feel` is how the on-screen string answers a voice: how many overtones ring, how sharp the pluck is
 // (lower = sharper), how fast it wobbles and dies, and how hard it is hit. `trim` is a level
 // correction in dB on top of the measured loudness match.
@@ -181,42 +149,46 @@ export const VOICES = [
   { id: 'hat',    label: 'Hi-hat',  render: hat,    trim: 0,   feel: { modes: 9, sharp: 1.2, freq: 11.0, damp: 10.0, amp: 0.8 } },
   { id: 'shaker', label: 'Shaker',  render: shaker, trim: 0,   feel: { modes: 9, sharp: 1.1, freq: 10.0, damp: 8.0,  amp: 0.75 } },
   { id: 'kick',   label: 'Kick',    render: kick,   trim: 7,   feel: { modes: 2, sharp: 2.0, freq: 3.0,  damp: 3.5,  amp: 1.5 } },
-  // The kit's articulations are different drums, so each is levelled by itself.
-  { id: 'kit',    label: 'Kit',     render: kit,    trim: 0,   feel: { modes: 5, sharp: 1.7, freq: 5.0,  damp: 5.0,  amp: 1.2 },
-    levels: { down: 10, accent: 5, beat: -2, soft: -8, sub: -7 } },
 ]
 
 export const DEFAULT_VOICE = 'click'
 export const getVoice = (id) => VOICES.find((v) => v.id === id) ?? VOICES[0]
 
+// Bring one rendered sound to the loudness it should have, without clipping, and trim it to the
+// part that can be heard. Returns { data, lead }: `lead` is how early to start it so it lands on time.
+export function finishSound(data, sr, wantedDb) {
+  removeOffset(data)
+  // A sound too spiky to reach its loudness without clipping has its peaks rounded off and is
+  // brought up again, a few times over, the way a mastering limiter would.
+  for (let pass = 0; pass < 6; pass++) {
+    scale(data, 10 ** ((wantedDb - exposure(data, sr)) / 20))
+    if (peak(data) <= CEILING) break
+    softLimit(data, CEILING)
+  }
+  softLimit(data, CEILING)
+  const out = data.subarray(0, audibleLength(data, sr))
+  // A sound still ringing where its buffer ends (a ride cymbal, a long kick) is eased out over a
+  // twelfth of a second, so it is never heard to stop; one that has died away just needs a clean edge.
+  const ringing = out.length === data.length
+  fadeTail(out, sr, ringing ? 80 : 4)
+  return { data: out, lead: onsetLead(out, sr) }
+}
+
 // Render every articulation of a voice at `sr`, matched in loudness and safe from clipping.
 // Returns { [kind]: { data: Float32Array, lead: seconds } }.
 export function renderVoice(id, sr) {
   const voice = getVoice(id)
-  const levels = voice.levels ?? KIND_DB
   const set = {}
   KINDS.forEach((kind, k) => {
     // The same seed per voice and articulation: a voice always sounds the same.
     const data = voice.render(sr, kind, seeded(VOICES.indexOf(voice) * 16 + k + 1))
-    trimSilence(data)
-    const wanted = TARGET_DB + voice.trim + levels[kind]
-    // Bring it to its loudness. A sound too spiky to get there without clipping has its peaks
-    // rounded off and is brought up again, a few times over, the way a mastering limiter would.
-    for (let pass = 0; pass < 6; pass++) {
-      scale(data, 10 ** ((wanted - exposure(data, sr)) / 20))
-      if (peak(data) <= CEILING) break
-      softLimit(data, CEILING)
-    }
-    softLimit(data, CEILING)
-    const out = data.subarray(0, audibleLength(data, sr))
-    fadeTail(out, sr)
-    set[kind] = { data: out, lead: onsetLead(out, sr) }
+    set[kind] = finishSound(data, sr, TARGET_DB + voice.trim + KIND_DB[kind])
   })
   return set
 }
 
 // Remove any DC offset left by the synthesis, so the buffer starts and ends at rest.
-function trimSilence(x) {
+function removeOffset(x) {
   let mean = 0
   for (let i = 0; i < x.length; i++) mean += x[i]
   mean /= x.length

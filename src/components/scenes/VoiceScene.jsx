@@ -11,7 +11,7 @@ const move = (x, y) => `translate(${x.toFixed(2)} ${y.toFixed(2)})`
 
 // Each drawing is a list of parts on a 134 × 86 grid. A part may have `at(s)`, which returns its
 // transform for the moment `s`: { lift: 0 at contact … 1 raised, hit: 1 at impact fading to 0,
-// swing: -1…1 for things that rock from side to side, hits: per-drum impact for the kit }.
+// swing: -1…1 for things that rock from side to side }.
 // `live` parts are drawn in amber; `burst` parts flash with the impact.
 const DRAWINGS = {
   // A pendulum metronome. The rod reaches the end of its swing exactly on each click.
@@ -58,13 +58,48 @@ const DRAWINGS = {
     { d: 'M22 84L34 50M35.5 46m-5.5 0a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0 -11 0', live: true, at: (s) => rot(-s.lift * 30, 22, 84) },
     { d: 'M114 34Q121 48 114 62M122 26Q133 48 122 70', burst: true },
   ],
-  kit: [
-    { d: 'M67 56m-23 0a23 23 0 1 0 46 0a23 23 0 1 0 -46 0M67 56m-6 0a6 6 0 1 0 12 0a6 6 0 1 0 -12 0M50 73L44 84M84 73L90 84', at: (s) => `translate(67 56) scale(${(1 + s.hits.kick * 0.07).toFixed(3)}) translate(-67 -56)` },
-    { d: 'M96 40A17 5 0 0 1 130 40A17 5 0 0 1 96 40V50A17 5 0 0 0 130 50V40M113 55V84', at: (s) => move(0, s.hits.snare * 2.4) },
-    { d: 'M118 16L108 37', live: true, at: (s) => rot(-s.hits.snare * 14 + 8, 118, 16) },
-    { d: 'M20 34V84M6 37Q20 42 34 37' },
-    { d: 'M6 32Q20 25 34 32', live: true, at: (s) => move(0, -3 + s.hits.hat * 4) },
-  ],
+}
+
+// The drum kit, for the grooves: each drum moves when the drummer hits it.
+const KIT = [
+  { d: 'M64 58m-22 0a22 22 0 1 0 44 0a22 22 0 1 0 -44 0M64 58m-6 0a6 6 0 1 0 12 0a6 6 0 1 0 -12 0M48 74L42 85M80 74L86 85', at: (s) => `translate(64 58) scale(${(1 + s.hits.kick * 0.07).toFixed(3)}) translate(-64 -58)` },
+  { d: 'M90 44A16 5 0 0 1 122 44A16 5 0 0 1 90 44V54A16 5 0 0 0 122 54V44M106 59V85', at: (s) => move(0, s.hits.snare * 2.4) },
+  { d: 'M112 20L102 41', live: true, at: (s) => rot(-s.hits.snare * 15 + 8, 112, 20) },
+  { d: 'M18 38V85M4 41Q18 46 32 41' },
+  { d: 'M4 36Q18 29 32 36', live: true, at: (s) => move(0, -3 + s.hits.hat * 4) },
+  { d: 'M74 16L122 10M98 13V30', at: (s) => rot(s.hits.ride * 5, 98, 13) },
+  { d: 'M130 30L117 14', live: true, at: (s) => rot(s.hits.ride * 12 - 6, 130, 30) },
+]
+const KIT_PART = {
+  kick: 'kick', snare: 'snare', clap: 'snare', rim: 'snare', hat: 'hat', open: 'hat', pedal: 'hat', shaker: 'hat',
+  ride: 'ride', bell: 'ride', cow: 'ride', clave: 'ride',
+}
+
+export function KitScene({ engine, x, y, scale = 1 }) {
+  const refs = useRef([])
+  const hits = useRef({ kick: 0, snare: 0, hat: 0, ride: 0 })
+
+  useEffect(() => engine.onTick((tick) => {
+    if (tick.silent) return
+    for (const { drum, stroke } of tick.drums ?? []) {
+      const part = KIT_PART[drum]
+      hits.current[part] = Math.max(hits.current[part], stroke === 'soft' ? 0.45 : stroke === 'medium' ? 0.8 : 1.2)
+    }
+  }), [engine])
+
+  useFrame((t, dt) => {
+    const fade = Math.exp(-dt * 10)
+    for (const k in hits.current) hits.current[k] *= fade
+    KIT.forEach((part, i) => { if (part.at) refs.current[i]?.setAttribute('transform', part.at({ hits: hits.current })) })
+  })
+
+  return (
+    <svg className="voice-scene" x={x} y={y} width={VOICE_BOX.w * scale} height={VOICE_BOX.h * scale} viewBox={`0 0 ${VOICE_BOX.w} ${VOICE_BOX.h}`} overflow="visible" aria-hidden="true">
+      {KIT.map((part, i) => (
+        <path key={i} ref={(el) => { refs.current[i] = el }} className={part.live ? 'is-live' : undefined} d={part.d} />
+      ))}
+    </svg>
+  )
 }
 
 // A sine tone is drawn as what it is: a wave that rings and dies away after each click.
@@ -78,22 +113,17 @@ function tonePath(t, level) {
   return d
 }
 
-const KIT_DRUM = { down: 'kick', accent: 'snare', soft: 'snare', beat: 'hat', sub: 'hat' }
-
 export function VoiceScene({ engine, voice, bpm, x, y }) {
   const refs = useRef([])
   const burstRef = useRef(null)
   const toneRef = useRef(null)
-  const state = useRef({ hit: 0, hits: { kick: 0, snare: 0, hat: 0 }, lift: spring(260, 22), sway: spring(60, 5) })
+  const state = useRef({ hit: 0, lift: spring(260, 22), sway: spring(60, 5) })
   const parts = DRAWINGS[voice]
 
   useEffect(() => engine.onTick((tick) => {
-    if (tick.silent) return
     const s = state.current
+    if (tick.silent || tick.drums) return // the drummer's hits belong to the kit, not to the click
     s.hit = Math.max(s.hit, HIT[tick.kind])
-    const drum = KIT_DRUM[tick.kind]
-    s.hits[drum] = Math.max(s.hits[drum], HIT[tick.kind] + 0.3)
-    if (drum === 'kick') s.hits.hat = Math.max(s.hits.hat, 0.6)
     // Stopped, a click is an audition: the stick is already down and springs back up.
     if (!engine.running) s.lift.set(0)
   }), [engine])
@@ -103,7 +133,6 @@ export function VoiceScene({ engine, voice, bpm, x, y }) {
     const clock = beatClock(engine, bpm)
     const fade = Math.exp(-dt * 9)
     s.hit *= fade
-    for (const k in s.hits) s.hits[k] *= fade
     const lift = clock.live ? strike(clock.frac, clock.sounds !== false, clock.nextSounds !== false) : s.lift.step(REST, dt)
     if (clock.live) s.lift.set(lift)
     // A pendulum is at one end of its swing on every click, alternating sides; stopped, it settles upright.
@@ -111,7 +140,7 @@ export function VoiceScene({ engine, voice, bpm, x, y }) {
     const count = clock.phase === 'count' ? clock.countBeat : clock.bar * n + clock.beat
     const swing = clock.live ? Math.cos(Math.PI * (count + clock.frac)) : s.sway.step(0, dt)
     if (clock.live) s.sway.set(swing)
-    const now = { lift, hit: s.hit, hits: s.hits, swing }
+    const now = { lift, hit: s.hit, swing }
     parts?.forEach((part, i) => { if (part.at) refs.current[i]?.setAttribute('transform', part.at(now)) })
     if (burstRef.current) burstRef.current.style.opacity = Math.min(1, s.hit * 1.4).toFixed(3)
     toneRef.current?.setAttribute('d', tonePath(t, s.hit))
