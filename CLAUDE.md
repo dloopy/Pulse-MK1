@@ -27,10 +27,11 @@ npm run test:ui        # Vitest UI
   - `tuner/` `pitch.js` (pitch tracker), `tuner.worklet.js`, `TunerListener.js`
   - `pocket/` `onset.js` (note detectors for mic and line), `pocket.worklet.js`, `PocketListener.js`
 - `src/state/` — `settings.js` (defaults, validation, storage, migration from the first Pulse),
+  `setups.js` (the five stored setups and their factory contents),
   `params.js` (the table of every key and everything the wheel can edit)
 - `src/hooks/` — `useEngine`, `useInput`, `useTuner`, `usePocket`, `useRotary` (wheel drag/scroll), `useStageScale`
 - `src/components/` — `Pulse` (the device), `Screen`, `StringScene`, `StrokeNumber`, `Wheel`,
-  `Controls` (keys and tap pad), `scenes/` (`VoiceScene`, `Scenes`, `frame.js` timing helpers)
+  `Controls` (keys, setup buttons and tap pad), `scenes/` (`VoiceScene`, `Scenes`, `frame.js` timing helpers)
 - `src/styles/` — `tokens.css` (colours per finish), `device.css` (body), `screen.css` (glass)
 - `src/test/` — Vitest tests
 
@@ -60,6 +61,12 @@ See `docs/design-context.md` for the full brief. Non-negotiables:
 - After a stall the scheduler steps over missed beats instead of firing them in a burst
 - The screen reads `engine.position()` and `engine.onTick()`; it never keeps its own clock.
   Scenes use `beatClock()` from `scenes/frame.js`
+- Shift moves the click by a fraction of the beat (`shiftOffset`); the beat itself is unmoved, so
+  `engine.position()`, the count-in and the drummer stay on it, and `engine.grid` holds both
+- The engine tapes every sound, beat and tick of a run. `stop()` cuts the last bars into
+  `engine.take`; `engine.replay(recording)` plays that record back shifted in time, through the same
+  `position()`/`onTick()` the screen already reads. The player's audio comes from a 45 s ring in
+  `pocket.worklet.js`, in memory only
 - Grooves: a groove only plays in its own meter (`activeGroove`); `FOLLOW` is generated from the
   player's accents and fits any. Add a groove by adding rows to `GROOVES`; `grooves.test.js`
   checks every row fills whole bars and names real drums
@@ -74,12 +81,14 @@ See `docs/design-context.md` for the full brief. Non-negotiables:
 
 - JSX over TSX (current codebase is JS). Don't introduce TS without reason.
 - Plain CSS with custom properties. No Tailwind, no CSS-in-JS. Colours come from `tokens.css`
-- The device is laid out at a fixed 400 × 698 and scaled as a whole (`useStageScale`); position its
+- The device is laid out at a fixed 400 × 740 and scaled as a whole (`useStageScale`); position its
   parts in px, not in responsive units
 - Fonts: Barlow (body print), Barlow Condensed (glass). Big numbers use `StrokeNumber`, not a font
 - A new setting is a new entry in `src/state/params.js` plus its default and validation in `settings.js`
 - A key with several settings gives each a `tab` name; they are chosen on the glass, never by
   pressing the key repeatedly
+- A setting that describes the music belongs in a setup: add it to `FIELDS` in `setups.js`.
+  One that describes the room or the instrument (level, input, tuner, finish) does not
 - A new scene goes in `components/scenes/` and is drawn from `beatClock()` / `engine.onTick()`
 - Component files are PascalCase, hooks are `useSomething.js`
 - Tests live in `src/test/` with a `.test.js` / `.test.jsx` suffix
@@ -88,6 +97,9 @@ See `docs/design-context.md` for the full brief. Non-negotiables:
 
 - Vitest config is inside `vite.config.js` (not a separate `vitest.config`). Don't duplicate.
 - `private: true` in package.json — do not `npm publish`
+- Setups are stored under `pulse-setups-v1`, apart from the settings. Slots never stored fall back
+  to `FACTORY`
+- Pointer handlers test `!(e.button > 0)`, not `e.button === 0`: jsdom's pointer events carry no button
 - Settings are stored under `pulse-state-v3`. The first Pulse used `pulse-mk1-state`; `settings.js`
   still reads it once to carry old settings over. Don't remove that without a reason
 - Tune and Pocket always load switched off, on purpose: sound and the input must not start

@@ -39,7 +39,7 @@ function makePluck(x, amp, feel, born) {
 
 const LEVEL_NAMES = ['silent', 'a ghost note', 'normal', 'accented']
 
-export function StringScene({ engine, n, accents, per, swing, voice, level, drone, running, rest, gap, bar, onBeatTap }) {
+export function StringScene({ engine, n, accents, per, swing, shift = 0, voice, level, drone, running, rest, gap, bar, onBeatTap }) {
   const pathRef = useRef(null)
   const ballRef = useRef(null)
   const haloRef = useRef(null)
@@ -113,7 +113,9 @@ export function StringScene({ engine, n, accents, per, swing, voice, level, dron
 
     const off = engine.onTick((tick) => {
       const now = live.current
-      if (tick.sub === 0) {
+      // The marker lights when its own click sounds. A click moved off the beat lights nothing:
+      // the pluck beside the marker shows where it fell.
+      if (tick.sub === 0 && !tick.shifted) {
         flashRefs.current[tick.beat]?.animate?.(
           [{ opacity: tick.silent ? 0.22 : tick.kind === 'soft' ? 0.5 : 1 }, { opacity: 0 }],
           { duration: 420, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)' },
@@ -138,16 +140,19 @@ export function StringScene({ engine, n, accents, per, swing, voice, level, dron
   // Anything that changes what the resting string looks like needs one fresh frame.
   useEffect(() => { wakeRef.current() }, [running, drone, n])
 
-  const offsets = tickOffsets(per, swing).slice(1)
+  // Where the clicks fall when they are not on the beat: between beats, or all of them when shifted.
+  const offsets = tickOffsets(per, swing).map((at) => at + shift).filter((at) => at > 0)
   const span = WIDTH / n
   const restX = beatX(0, n)
 
   return (
     <g className="string-scene" data-running={running} data-rest={rest}>
       {/* Where the clicks between beats fall */}
-      {Array.from({ length: n }, (_, i) => offsets.map((at) => {
+      {Array.from({ length: n }, (_, i) => offsets.map((at, k) => {
         const x = travelX(i + at, n)
-        return <line key={`${i}-${at}`} className="sub-mark" x1={x} x2={x} y1={STRING.y + 5} y2={STRING.y + 9} />
+        // With the click shifted, its own mark is the taller one.
+        const main = shift > 0 && k === 0
+        return <line key={`${i}-${at}`} className="sub-mark" data-main={main} x1={x} x2={x} y1={STRING.y + (main ? 4 : 5)} y2={STRING.y + (main ? 12 : 9)} />
       }))}
 
       <line className="string-end" x1={STRING.x0} x2={STRING.x0} y1={STRING.y - 7} y2={STRING.y + 7} />

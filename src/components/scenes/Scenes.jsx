@@ -107,21 +107,25 @@ export function LevelScene({ engine, level, x, y }) {
   )
 }
 
-// ── Divide and swing: one beat, enlarged, with a ball stepping through its clicks ──
-export function BeatScene({ engine, bpm, per, swing, x, y, w = 134 }) {
+// ── Divide, swing and shift: one beat, enlarged ──────────────────────────────
+// `follow` chooses what the ball does. Following the clicks, it steps through them, which shows how
+// the beat is divided and swung. Following the beat, it hops from beat to beat while the clicks fall
+// wherever Shift has put them, which is what the player has to do too.
+export function BeatScene({ engine, bpm, per, swing, shift = 0, follow = 'clicks', x, y, w = 134 }) {
   const ballRef = useRef(null)
-  const offsets = tickOffsets(per, swing)
   const base = 58
+  const clicks = tickOffsets(per, swing).map((at) => (at + shift) % 1).sort((a, b) => a - b)
+  const stops = follow === 'beat' ? [0] : clicks
 
   useFrame(() => {
     const { frac } = beatClock(engine, bpm)
-    // Find which pair of clicks the ball is between, and hop between them.
-    let i = offsets.length - 1
-    while (i > 0 && offsets[i] > frac) i -= 1
-    const start = offsets[i]
-    const end = offsets[i + 1] ?? 1
+    // Find which pair of stops the ball is between, and hop between them.
+    let i = stops.length - 1
+    while (i > 0 && stops[i] > frac) i -= 1
+    const start = frac >= stops[0] ? stops[i] : stops[stops.length - 1] - 1
+    const end = frac >= stops[0] ? stops[i + 1] ?? stops[0] + 1 : stops[0]
     const f = (frac - start) / (end - start)
-    const bx = lerp(start, end, f) * w
+    const bx = (((lerp(start, end, f) % 1) + 1) % 1) * w
     const by = base - 5 - Math.sin(Math.PI * f) * (10 + (end - start) * 34) // longer gaps, higher hops
     ballRef.current?.setAttribute('transform', `translate(${bx.toFixed(2)} ${by.toFixed(2)})`)
   })
@@ -129,13 +133,14 @@ export function BeatScene({ engine, bpm, per, swing, x, y, w = 134 }) {
   return (
     <g className="beat-scene" transform={`translate(${x} ${y})`}>
       <path className="scene-line" d={`M0 ${base}H${w}`} />
-      {offsets.map((at, i) => (i === 0
+      {clicks.map((at, i) => (at === 0
         ? null
-        : <line key={at} className="scene-tick" x1={at * w} x2={at * w} y1={base - 5} y2={base + 5} />))}
+        : <line key={`${i}-${at}`} className="scene-tick" data-main={shift > 0 && at === shift % 1} x1={at * w} x2={at * w} y1={base - 6} y2={base + 6} />))}
       <circle className="scene-dot" cx="0" cy={base} r="3.6" />
       <circle className="scene-dot" cx={w} cy={base} r="3.6" />
       <text className="s-mini" x="0" y={base + 20} textAnchor="middle">1</text>
       <text className="s-mini" x={w} y={base + 20} textAnchor="middle">2</text>
+      {shift > 0 && <text className="s-mini" data-active="true" x={(shift % 1) * w} y={base - 12} textAnchor="middle">click</text>}
       <circle ref={ballRef} className="scene-ball" r="4" />
     </g>
   )

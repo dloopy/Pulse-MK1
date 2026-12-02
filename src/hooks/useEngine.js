@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useState } from 'react'
 import { MetronomeEngine } from '../engine/MetronomeEngine'
 
-const STOPPED = Object.freeze({ running: false, phase: 'idle', bar: 0, beat: 0, rest: false, bpm: null, countBeat: 0 })
+const STOPPED = Object.freeze({ running: false, replaying: false, phase: 'idle', bar: 0, beat: 0, rest: false, bpm: null, countBeat: 0, startedAt: 0 })
 
 const sameTransport = (a, b) =>
-  a.running === b.running && a.phase === b.phase && a.bar === b.bar && a.beat === b.beat &&
-  a.rest === b.rest && a.bpm === b.bpm && a.countBeat === b.countBeat
+  a.running === b.running && a.replaying === b.replaying && a.phase === b.phase && a.bar === b.bar &&
+  a.beat === b.beat && a.rest === b.rest && a.bpm === b.bpm && a.countBeat === b.countBeat
 
 // Owns the engine and mirrors the parts of its state the interface renders from.
 // `transport` changes once per beat; anything smoother reads `engine.position()` directly.
+// `hasTake` says whether there are bars of a finished run to listen back to.
 export function useEngine(config) {
   const [engine] = useState(() => new MetronomeEngine())
   const [transport, setTransport] = useState(STOPPED)
+  const [hasTake, setHasTake] = useState(false)
   const running = transport.running
 
   useEffect(() => { engine.configure(config) }, [engine, config])
@@ -23,10 +25,18 @@ export function useEngine(config) {
     let raf = 0
     const frame = () => {
       engine.poll()
+      // The engine stops by itself at the end of a playback.
+      if (!engine.running) {
+        setTransport(STOPPED)
+        setHasTake(Boolean(engine.take))
+        return
+      }
       const p = engine.position()
       if (p.running) {
-        const next = { running: true, phase: p.phase, bar: p.bar, beat: p.beat, rest: p.rest, bpm: p.bpm, countBeat: p.countBeat ?? 0 }
-        setTransport((prev) => (sameTransport(prev, next) ? prev : next))
+        setTransport((prev) => {
+          const next = { ...prev, running: true, replaying: Boolean(engine.replaying), phase: p.phase, bar: p.bar, beat: p.beat, rest: p.rest, bpm: p.bpm, countBeat: p.countBeat ?? 0 }
+          return sameTransport(prev, next) ? prev : next
+        })
       }
       raf = requestAnimationFrame(frame)
     }
@@ -68,9 +78,17 @@ export function useEngine(config) {
       setTransport(STOPPED)
     } else {
       engine.start()
-      if (engine.running) setTransport({ ...STOPPED, running: true, phase: engine.countTotal > 0 ? 'count' : 'play', bpm: engine.live })
+      if (engine.running) {
+        setTransport({ ...STOPPED, running: true, phase: engine.countTotal > 0 ? 'count' : 'play', bpm: engine.live, startedAt: performance.now() })
+      }
     }
+    setHasTake(Boolean(engine.take))
   }, [engine])
 
-  return { engine, transport, toggle }
+  // Call after starting a playback, so the interface follows it like any other run.
+  const follow = useCallback(() => {
+    if (engine.running) setTransport({ ...STOPPED, running: true, replaying: true, phase: 'play', bpm: engine.live })
+  }, [engine])
+
+  return { engine, transport, toggle, follow, hasTake }
 }

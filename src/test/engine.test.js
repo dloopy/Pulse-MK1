@@ -226,6 +226,139 @@ describe('MetronomeEngine', () => {
     })
   })
 
+  describe('with the click shifted off the beat', () => {
+    it('sounds on the and, while the beat stays where it was', () => {
+      engine.configure(config({ bpm: 120, shift: 3 }))
+      const ticks = run(engine, ctx, 1.2)
+      expect(ticks[0]).toMatchObject({ beat: 0, shifted: true })
+      expect(ticks[0].time - 0.08).toBeCloseTo(0.25, 9)            // half a beat after the first beat
+      expect(ticks[1].time - ticks[0].time).toBeCloseTo(0.5, 9)    // still a beat apart
+      expect(engine.position().beat).toBe(Math.floor((ctx.currentTime - 0.08) / 0.5) % 4)
+    })
+
+    it('the and follows the swing', () => {
+      engine.configure(config({ bpm: 60, shift: 3, swing: 66 }))
+      expect(run(engine, ctx, 1)[0].time - 0.08).toBeCloseTo(0.66, 9)
+    })
+
+    it('gives the pocket meter the beats as well as the clicks, since the player is on the beat', () => {
+      engine.configure(config({ bpm: 120, shift: 3 }))
+      run(engine, ctx, 0.7)
+      expect(engine.grid.slice(0, 4).map((t) => +(t - 0.08).toFixed(6))).toEqual([0, 0.25, 0.5, 0.75])
+    })
+
+    it('counts in on the beat, so the beat is known before the click moves', () => {
+      engine.configure(config({ bpm: 240, shift: 3, count: { on: true, bars: 1 } }))
+      const ticks = run(engine, ctx, 1.5)
+      expect(ticks[0].time - 0.08).toBeCloseTo(0, 9)
+      expect(ticks[4].time - ticks[3].time).toBeCloseTo(0.25 + 0.125, 9) // the first click is half a beat late
+    })
+
+    it('leaves the drummer on the beat', () => {
+      engine.configure(config({ bpm: 120, shift: 3, groove: { id: 'rock' } }))
+      expect(run(engine, ctx, 0.5)[0].time - 0.08).toBeCloseTo(0, 9)
+    })
+  })
+
+  describe('listening back', () => {
+    const play = (overrides, seconds) => {
+      engine.configure(config(overrides))
+      const ticks = run(engine, ctx, seconds)
+      engine.stop()
+      return ticks
+    }
+
+    it('keeps nothing from a run shorter than a bar', () => {
+      play({ bpm: 120 }, 1)
+      expect(engine.take).toBeNull()
+    })
+
+    it('cuts the last whole bars of a run, starting on a bar line', () => {
+      play({ bpm: 240 }, 12.3) // a bar a second: twelve and a bit
+      const { take } = engine
+      expect(take.bars).toBe(8)
+      expect(take.to - take.from).toBeGreaterThan(8) // …plus the part of the bar it stopped in
+      expect((take.from - 0.08) % 1).toBeCloseTo(0, 6)
+      expect(take.to).toBeCloseTo(ctx.currentTime, 6)
+      expect(take.beats[0]).toMatchObject({ beat: 0, phase: 'play' })
+      expect(take.sounds.every((s) => s.time >= take.from && s.time < take.to)).toBe(true)
+    })
+
+    it('leaves the count-in out', () => {
+      play({ bpm: 240, count: { on: true, bars: 2 } }, 5.3)
+      expect(engine.take.beats.every((b) => b.phase === 'play')).toBe(true)
+      expect(engine.take.from - 0.08).toBeCloseTo(2, 6) // after two bars of count
+    })
+
+    it('takes fewer bars when eight would be too long', () => {
+      play({ bpm: 30 }, 44) // eight-second bars
+      expect(engine.take.bars).toBeLessThanOrEqual(4)
+      expect(engine.take.to - engine.take.from).toBeLessThanOrEqual(36)
+    })
+
+    it('plays the take back with every sound the same distance apart as it was', () => {
+      play({ bpm: 120, per: 2, groove: { id: 'funk' } }, 5.3)
+      const { take } = engine
+      ctx.played.length = 0
+      ctx.currentTime = 20
+      expect(engine.replay()).toBe(true)
+      for (let t = 20; t < 20 + (take.to - take.from) + 0.5; t += 0.02) { ctx.currentTime = t; engine._schedule(); engine.poll() }
+      const delta = 20 + 0.15 - take.from
+      expect(ctx.played).toHaveLength(take.sounds.length)
+      ctx.played.forEach((p, i) => expect(p.at).toBeCloseTo(take.sounds[i].time - take.sounds[i].sound.lead + delta, 6))
+      expect(engine.running).toBe(false) // it stops by itself at the end
+      expect(engine.take).toBe(take)     // and the take is still there to hear again
+    })
+
+    it('shows the same beats and clicks on the screen as the first time', () => {
+      const first = play({ bpm: 240 }, 4.3)
+      const { take } = engine
+      ctx.currentTime = 30
+      engine.replay()
+      const again = []
+      engine.onTick((t) => again.push(t))
+      for (let t = 30; t < 30 + (take.to - take.from) + 0.5; t += 0.02) { ctx.currentTime = t; engine._schedule(); engine.poll() }
+      const original = first.filter((t) => t.time >= take.from && t.time < take.to)
+      expect(again.map((t) => [t.bar, t.beat, t.kind])).toEqual(original.map((t) => [t.bar, t.beat, t.kind]))
+      expect(engine.replayTime()).toBeNull()
+    })
+
+    it("lays the player's recording over the click where the player really was", () => {
+      play({ bpm: 120 }, 5.3)
+      const { take } = engine
+      ctx.played.length = 0
+      ctx.currentTime = 40
+      // What the input heard from 0.05 s after the take began; the trip from click to input is 0.05 s.
+      engine.replay({ data: new Float32Array(8000), startsAt: take.from + 0.05, latencySec: 0.05 })
+      const delta = 40 + 0.15 - take.from
+      const recording = ctx.played.find((p) => p.length === 8000)
+      // So its first sample was played right on the take's first beat, and is heard with it again.
+      expect(recording.at).toBeCloseTo(take.from + delta, 9)
+    })
+
+    it('a playback stopped by hand leaves the take, and a new run replaces it', () => {
+      play({ bpm: 240 }, 3.3)
+      const { take } = engine
+      ctx.currentTime = 50
+      engine.replay()
+      expect(engine.replayTime()).not.toBeNull()
+      engine.stop()
+      expect(engine.take).toBe(take)
+      engine.start()
+      expect(engine.take).toBeNull()
+    })
+
+    it('does not put a playback on the tape', () => {
+      play({ bpm: 240 }, 3.3)
+      const before = engine.tape.sounds.length
+      ctx.currentTime = 60
+      engine.replay()
+      ctx.currentTime = 60.3
+      engine._schedule()
+      expect(engine.tape.sounds.length).toBe(before)
+    })
+  })
+
   it('remembers when its clicks fell, for the pocket meter', () => {
     engine.configure(config({ bpm: 120, per: 2 }))
     run(engine, ctx, 1.2)

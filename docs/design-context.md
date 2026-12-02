@@ -26,6 +26,7 @@ Everything the player sets shows up on that one drawing:
 | Voice | how the string rings: a click is sharp, a kick is one slow swell |
 | Level | how hard it is plucked |
 | Gap (silent bars) | the string turns dotted, the ball goes hollow, and a strip under the beats shows the cycle of bars |
+| Shift | the click's mark moves off the beat markers, and the pluck with it; the ball stays on the beat |
 | Groove | the same ball and string, plucked by the drummer: hardest by the kick, barely by a cymbal |
 | Tone | the whole string swings as one loop |
 
@@ -44,10 +45,11 @@ string, and shows what the setting does instead of naming it:
 - **Tune:** a needle on a scale of cents, or a strobe whose bands stand still when the note is in
   tune. Both turn amber within a cent: amber is light, and in tune is the one moment a tuner lights up.
   Set to Tone, it shows the note on a four-string neck with that string ringing.
-- **Pocket:** each note you play lands left (early) or right (late) of the click's line.
+- **Pocket:** each note you play lands left (early) or right (late) of the click's line. Listening
+  back, the whole screen happens again: the run is replayed, not summarised.
 
 ### The object
-- **Body:** one matte slab, 400 × 698, light from above. Two finishes, silver and black. Labels are
+- **Body:** one matte slab, 400 × 740, light from above. Two finishes, silver and black. Labels are
   printed small, in capitals.
 - **Glass:** black, the same on both finishes. Thin single-weight lines. The tempo is drawn in
   Pulse's own numerals (`StrokeNumber.jsx`), one line per digit.
@@ -60,6 +62,10 @@ string, and shows what the setting does instead of naming it:
   number is what is heard; the setting under the wheel is written small beneath its name.
 - **Several settings behind one key** are named on the glass (To · Step · Every) and chosen by
   touching the name. Nothing is reached by pressing a key a certain number of times.
+- **Five setup buttons** under the glass, like the presets on a car radio: a press recalls, a hold
+  stores. The only instruction on the whole body is printed beside them: "hold to store". They come
+  filled, so a first press does something, and so a visitor can hear five sides of the device in
+  five presses.
 - **Tap pad:** big and dark, with dimples, so a thumb finds it without looking.
 
 ### Principles

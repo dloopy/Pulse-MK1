@@ -1,7 +1,7 @@
 import {
   ACCENT, METERS, NORMAL, SILENT, SOFT, articulation, centsFromNote, climbNext, climbSteps, divisionLabel,
   divisionName, getMeter, grouping, isGapBar, midiToHz, nearestNote, nextLevel, offsetFromGrid, pocketStats,
-  resizeGap, subGain, tapTempo, tempoMarking, tickOffsets, toneFrequency, tonePosition,
+  resizeGap, shiftOffset, subGain, tapTempo, tempoMarking, tickOffsets, toneFrequency, tonePosition,
 } from '../engine/music'
 
 describe('meters', () => {
@@ -137,6 +137,21 @@ describe('tuner notes', () => {
     // A very flat F is still asked to be an E when E is the note wanted.
     expect(centsFromNote(43.0, 4).cents).toBeGreaterThan(50)
   })
+})
+
+describe('shift', () => {
+  it('moves the click to a named part of the beat', () => {
+    expect(shiftOffset(0)).toBe(0)
+    expect(shiftOffset(1)).toBe(0.25)
+    expect(shiftOffset(2)).toBeCloseTo(1 / 3, 9)
+    expect(shiftOffset(3)).toBe(0.5)
+    expect(shiftOffset(5)).toBe(0.75)
+  })
+  it('the and is the swung offbeat when there is swing', () => {
+    expect(shiftOffset(3, 62)).toBe(0.62)
+    expect(shiftOffset(1, 62)).toBe(0.25) // the others stay put
+  })
+  it('an unknown shift is no shift', () => expect(shiftOffset(99)).toBe(0))
 })
 
 describe('mix', () => {

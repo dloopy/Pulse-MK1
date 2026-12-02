@@ -13,7 +13,8 @@ const median = (values) => {
 }
 
 export class PocketListener {
-  // onNote({ offsetMs }), onLevel(0–1)
+  // onNote({ offsetMs, time }): `time` is when the note was played, on the click's own clock.
+  // onLevel(0–1)
   constructor(engine, input, { onNote, onLevel }) {
     this.engine = engine
     this.input = input
@@ -26,6 +27,8 @@ export class PocketListener {
     this.leaks = new Map() // voice id → how much of it lands in the bass band
     this.voice = null
     this.kind = 'mic'
+    this.takes = new Map() // requests for a recording still being answered: id → resolve
+    this.nextTake = 0
   }
 
   // Throws if the input is refused or unavailable.
@@ -100,15 +103,38 @@ export class PocketListener {
   _message(data) {
     if (data.type === 'level') {
       this.onLevel?.(Math.min(1, data.level))
+    } else if (data.type === 'take') {
+      this.takes.get(data.id)?.({ data: data.data, startsAt: data.startsAt })
+      this.takes.delete(data.id)
     } else if (data.type === 'note') {
       if (this.collecting) {
         this.collecting.push(data.time)
         return
       }
+      // While a take plays back, what the input hears is the playback, not the player.
+      if (!this.engine.running || this.engine.replaying) return
       // When the note was played, in the click's own time: the arrival minus the round trip.
-      const offset = offsetFromGrid(this.engine.grid, data.time - this.latencySec, MAX_OFFSET_SEC)
-      if (offset !== null && this.engine.running) this.onNote?.({ offsetMs: offset * 1000 })
+      const time = data.time - this.latencySec
+      const offset = offsetFromGrid(this.engine.grid, time, MAX_OFFSET_SEC)
+      if (offset !== null) this.onNote?.({ offsetMs: offset * 1000, time })
     }
+  }
+
+  // What the player played over the engine's last take, to lay back over it:
+  // { data, startsAt, latencySec }, or null if nothing was kept. The audio never leaves the page.
+  recording(take) {
+    if (!this.node || !take) return Promise.resolve(null)
+    const id = this.nextTake++
+    const latencySec = this.latencySec
+    return new Promise((resolve) => {
+      const giveUp = setTimeout(() => { this.takes.delete(id); resolve(null) }, 1500)
+      this.takes.set(id, (found) => {
+        clearTimeout(giveUp)
+        resolve(found.data.length > 0 ? { ...found, latencySec } : null)
+      })
+      // What was played against the click at time t reached the input `latencySec` later.
+      this.node.port.postMessage({ take: { id, from: take.from + latencySec, to: take.to + latencySec } })
+    })
   }
 
   // Plays a run of clicks and listens for them, to measure the delay between the two. The click has

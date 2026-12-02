@@ -101,6 +101,25 @@ export function tickOffsets(per, swing = MIN_SWING) {
   return Array.from({ length: per }, (_, k) => k / per)
 }
 
+// ── Shift: the click moved off the beat ──────────────────────────────────────
+// A classic way to own the time: the click sounds on the "and", or on the last triplet, and the player
+// supplies the beat. Listed in the order they fall within the beat.
+export const SHIFTS = [
+  { at: 0,     name: 'On the beat',    short: '' },
+  { at: 1 / 4, name: 'The e',          short: 'e' },
+  { at: 1 / 3, name: 'Second triplet', short: 'trip 2' },
+  { at: 1 / 2, name: 'The and',        short: 'and' },
+  { at: 2 / 3, name: 'Third triplet',  short: 'trip 3' },
+  { at: 3 / 4, name: 'The a',          short: 'a' },
+]
+
+// How far into the beat the click is moved, as a fraction of the beat. The "and" follows the swing,
+// so with swing on it is the swung offbeat that sounds.
+export function shiftOffset(shift, swing = MIN_SWING) {
+  const { at } = SHIFTS[shift] ?? SHIFTS[0]
+  return at === 0.5 ? clamp(swing, MIN_SWING, MAX_SWING) / 100 : at
+}
+
 // ── Climb: the tempo steps towards a target every few bars ───────────────────
 export const climbDirection = (from, target) => Math.sign(target - from)
 

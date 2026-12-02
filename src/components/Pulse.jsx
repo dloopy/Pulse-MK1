@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { activeGroove } from '../engine/grooves'
-import { TONE_NOTES, getMeter, nextLevel, tapTempo } from '../engine/music'
+import { SHIFTS, TONE_NOTES, getMeter, nextLevel, tapTempo } from '../engine/music'
 import { getVoice } from '../engine/voices'
 import { useEngine } from '../hooks/useEngine'
 import { useInput } from '../hooks/useInput'
@@ -9,18 +9,23 @@ import { useStageScale } from '../hooks/useStageScale'
 import { useTuner } from '../hooks/useTuner'
 import { KEYS, TEMPO, fieldRange, getKey, pocketSource, stepField } from '../state/params'
 import { FINISHES, accentsFor, loadSettings, saveSettings, setAccent, toggleGapBar } from '../state/settings'
-import { KeyCap, TapPad } from './Controls'
+import { SETUP_COUNT, applySetup, describeSetup, loadSetups, matchesSetup, saveSetups, toSetup } from '../state/setups'
+import { KeyCap, SetupRow, TapPad } from './Controls'
 import { Screen } from './Screen'
 import { Wheel } from './Wheel'
 
-const SIZE = { width: 400, height: 698 }
+const SIZE = { width: 400, height: 740 }
 const RETURN_MS = 8000   // an untouched setting hands the wheel back to tempo
 const MESSAGE_MS = 5000  // how long the result of a calibration stays on the glass
+const NOTICE_MS = 2400   // how long a word about a setup stays on the glass
+const HOLD_MS = 600      // how long a setup's key is held to store
 
 export function Pulse() {
   const [settings, setSettings] = useState(loadSettings)
   const [focus, setFocus] = useState(null) // null = tempo, else { key, field }
   const [pocketMessage, setPocketMessage] = useState(null)
+  const [setups, setSetups] = useState(loadSetups)
+  const [notice, setNotice] = useState(null) // a passing word on the glass, e.g. "Setup 2 · Funk · 96"
   const scale = useStageScale(SIZE)
   const wheelRef = useRef(null)
   const taps = useRef([])
@@ -30,7 +35,7 @@ export function Pulse() {
     () => ({ ...settings, meter: getMeter(settings.meter), accents: accentsFor(settings) }),
     [settings],
   )
-  const { engine, transport, toggle } = useEngine(config)
+  const { engine, transport, toggle, follow, hasTake } = useEngine(config)
 
   // The audio input is shared by Pocket and the tuner. `runtime` is what the settings table needs
   // to know that is not a setting: which inputs exist right now.
@@ -59,12 +64,18 @@ export function Pulse() {
   })
 
   useEffect(() => { saveSettings(settings) }, [settings])
+  useEffect(() => { saveSetups(setups) }, [setups])
+  useEffect(() => {
+    if (!notice) return undefined
+    const id = setTimeout(() => setNotice(null), NOTICE_MS)
+    return () => clearTimeout(id)
+  }, [notice])
   useEffect(() => { document.documentElement.dataset.finish = settings.finish }, [settings.finish])
 
   const field = focus ? getKey(focus.key).fields[focus.field] : TEMPO
   // The handlers below are stable; they read whatever is current through this.
   const now = useRef({})
-  now.current = { settings, focus, field, runtime, running: transport.running }
+  now.current = { settings, setups, focus, field, runtime, running: transport.running }
 
   // ── The wheel goes back to tempo when a setting is left alone ──────────────
   // Pocket and the tuner are watched, not set, so their pages stay until they are closed.
@@ -103,6 +114,21 @@ export function Pulse() {
       setFocus({ key: id, field: 0 })
     }
   }, [engine])
+
+  // ── Setups: a press recalls, a hold stores ─────────────────────────────────
+  const recallSetup = useCallback((index) => {
+    const setup = now.current.setups[index]
+    setSettings((s) => applySetup(s, setup))
+    setFocus(null)
+    setNotice(`Setup ${index + 1} · ${describeSetup(setup)}`)
+  }, [])
+
+  const storeSetup = useCallback((index) => {
+    const setup = toSetup(now.current.settings)
+    setSetups((list) => list.map((old, i) => (i === index ? setup : old)))
+    setNotice(`Stored in ${index + 1}`)
+    navigator.vibrate?.(12)
+  }, [])
 
   const selectField = useCallback((index) => {
     armReturn()
@@ -149,9 +175,17 @@ export function Pulse() {
     setSettings((s) => (s.tune.on && s.tune.mode !== 'tone' ? { ...s, tune: { ...s.tune, on: false } } : s))
   }, [focus])
 
-  // A fresh run starts with a clean pocket meter.
+  // A fresh run starts with a clean pocket meter. Playing a take back is not a fresh run.
   const clearPocket = pocketMeter.clear
-  useEffect(() => { if (transport.running) clearPocket() }, [transport.running, clearPocket])
+  useEffect(() => {
+    if (transport.running && !transport.replaying) clearPocket()
+  }, [transport.running, transport.replaying, clearPocket])
+
+  // Listen back: the last bars again, the player's own playing laid over the click.
+  const listenBack = useCallback(async () => {
+    clearTimeout(returnTimer.current)
+    if (await pocketMeter.listen()) follow()
+  }, [pocketMeter.listen, follow])
 
   // Hear a voice as soon as it is chosen, a groove once the wheel pauses on it, and the level as it is set.
   const grooveId = activeGroove(settings.groove.id, settings.meter)?.id ?? null
@@ -174,8 +208,26 @@ export function Pulse() {
 
   // ── Keyboard: the same controls, without reaching for the mouse ────────────
   useEffect(() => {
+    // Shift and a number is a setup: a tap recalls it, holding the number stores, like the buttons.
+    const held = new Map() // key code → { timer, stored }
+    const setupOf = (e) => (/^Digit[1-5]$/.test(e.code) ? Number(e.code.slice(5)) - 1 : -1)
+    const onKeyUp = (e) => {
+      const press = held.get(e.code)
+      if (!press) return
+      clearTimeout(press.timer)
+      held.delete(e.code)
+      if (!press.stored) recallSetup(setupOf(e))
+    }
     const onKey = (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.shiftKey && setupOf(e) >= 0) {
+        e.preventDefault()
+        if (e.repeat || held.has(e.code)) return
+        const press = { stored: false, timer: 0 }
+        press.timer = setTimeout(() => { press.stored = true; storeSetup(setupOf(e)) }, HOLD_MS)
+        held.set(e.code, press)
+        return
+      }
       const onControl = e.target instanceof Element && e.target.closest('button, [role="button"], [role="tab"], a')
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key
       if (k === ' ') {
@@ -203,8 +255,13 @@ export function Pulse() {
       }
     }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [toggle, turn, tap, pressKey, selectField])
+    window.addEventListener('keyup', onKeyUp)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('keyup', onKeyUp)
+      held.forEach((press) => clearTimeout(press.timer))
+    }
+  }, [toggle, turn, tap, pressKey, selectField, recallSetup, storeSetup])
 
   const shown = focus ? field.show(settings, runtime) : null
   const valueText = shown ? [shown.value, shown.unit].filter(Boolean).join(' ') : `${settings.bpm} beats per minute`
@@ -212,9 +269,12 @@ export function Pulse() {
   const groove = activeGroove(settings.groove.id, settings.meter)
   const summary = [
     `${settings.bpm} beats per minute`, settings.meter, groove ? `${groove.label} groove` : getVoice(settings.voice).label,
-    transport.running ? 'running' : 'stopped',
+    settings.shift > 0 && !groove && `click on ${SHIFTS[settings.shift].name.toLowerCase()}`,
+    transport.replaying ? 'playing back' : transport.running ? 'running' : 'stopped',
     settings.tune.on && settings.tune.mode === 'tone' && `tone ${TONE_NOTES[settings.tune.tone]}`,
+    notice,
   ].filter(Boolean).join(', ')
+  const activeSetup = setups.findIndex((setup) => matchesSetup(settings, setup))
 
   return (
     <main className="stage">
@@ -228,10 +288,13 @@ export function Pulse() {
 
           <Screen
             settings={settings} transport={transport} focus={focus} engine={engine} runtime={runtime}
-            pocket={pocket} tuner={tuner}
+            pocket={pocket} tuner={tuner} notice={notice} hasTake={hasTake}
             onBeatTap={tapBeat} onField={selectField} onGapBar={tapGapBar} onCalibrate={calibrate}
+            onListen={listenBack} onStop={toggle}
           />
           <p className="sr-only" role="status">{summary}</p>
+
+          <SetupRow count={SETUP_COUNT} activeIndex={activeSetup} onRecall={recallSetup} onStore={storeSetup} />
 
           <div className="keys" role="group" aria-label="Settings">
             {KEYS.map((key) => (
@@ -255,7 +318,7 @@ export function Pulse() {
 
       <footer className="caption">
         <p className="caption-keys" aria-label="Keyboard shortcuts">
-          <kbd>space</kbd> start <kbd>T</kbd> tap <kbd>↑ ↓</kbd> wheel <kbd>1 – 0</kbd> keys <kbd>← →</kbd> next setting
+          <kbd>space</kbd> start <kbd>T</kbd> tap <kbd>↑ ↓</kbd> wheel <kbd>1 – 0</kbd> keys <kbd>← →</kbd> next setting <kbd>⇧ 1 – 5</kbd> setups
         </p>
         <div className="finishes" role="group" aria-label="Finish">
           {FINISHES.map((finish) => (

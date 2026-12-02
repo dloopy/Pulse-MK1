@@ -49,7 +49,7 @@ Everything else you set shows on the same string. Divide adds small ticks betwee
 
 There is one wheel. It sets the tempo, from 30 to 240, and its centre starts and stops the click. Press a key and the wheel sets that key's value instead.
 
-<img src="docs/screenshots/pages.png" alt="Six of the pages: the funk groove with a drum kit being played, the tuner's needle and its strobe both showing an A in tune, a staircase of tempos for climb, four bars for gap with one silent, and the kick voice." width="100%">
+<img src="docs/screenshots/pages.png" alt="Six of the pages: the funk groove with a drum kit being played, the tuner's needle and its strobe both showing an A in tune, a staircase of tempos for climb, four bars for gap with one silent, and the click moved onto the and." width="100%">
 
 Each page has a drawing that moves with the click. The drumstick winds up before the beat and lands on it. The ball on the staircase rolls along a step for as many bars as you set, then hops up to the next tempo.
 
@@ -58,7 +58,7 @@ Each page has a drawing that moves with the click. The drumstick winds up before
 | Key | Sets |
 | --- | --- |
 | **Meter** | 2/4, 3/4, 4/4, 5/4, 6/4, 7/4, 6/8, 7/8, 9/8, 12/8 |
-| **Divide** | *Clicks*: 1 to 6 per beat. *Swing*: 50% (straight) to 75%. *Mix*: how loud the clicks between beats are, from silent to as loud as the beat |
+| **Divide** | *Clicks*: 1 to 6 per beat. *Swing*: 50% (straight) to 75%. *Mix*: how loud the clicks between beats are, from silent to as loud as the beat. *Shift*: moves the click off the beat |
 | **Voice** | Click, Tone, Wood, Clave, Rim, Cowbell, Hi-hat, Shaker, Kick |
 | **Groove** | A drummer in place of the click: see below |
 | **Level** | Volume |
@@ -75,6 +75,18 @@ Each page has a drawing that moves with the click. The drumstick winds up before
 
 The **tap pad** sets the tempo from your taps.
 
+### Setups
+
+Under the glass are five numbered buttons, like the presets on a car radio. **Press one to recall a setup. Hold one to store what you have now.** A bar fills along the button while you hold, and the glass says when it is stored.
+
+A setup holds what is played and how it is practised: tempo, meter, accents, clicks, swing, shift, voice, groove, count, climb and gap. It leaves the volume, the tuner and the input alone. A button's lamp is lit while the settings are exactly its setup.
+
+They come filled, as places to start: a rock groove, funk, jazz, a click on two and four only, and two bars of click followed by two of silence. Hold any of them to replace it with your own.
+
+### Shift
+
+*Shift*, under Divide, moves the click off the beat: onto the "e", the "and", the "a", or the second or third triplet. The ball still bounces on the beat, and the string shows the click falling between the markers. You supply the beat; the click only confirms it. With swing on, the "and" is the swung one. A count-in still falls on the beat, so you know where the beat is before the click moves. Shift moves the click, not the drummer.
+
 ### Keyboard
 
 | Key | Does |
@@ -84,9 +96,10 @@ The **tap pad** sets the tempo from your taps.
 | `↑` `↓` | Turn the wheel. Hold `Shift` for bigger steps |
 | `1` to `0` | The ten keys, left to right, top row first |
 | `←` `→` | Next setting of the open key |
+| `Shift` + `1` to `5` | Recall a setup. Hold the number to store |
 | `Esc` | Back to tempo |
 
-Settings are saved in your browser, and the display stays awake while the click is running.
+Settings and setups are saved in your browser. While the click runs, the display stays awake and a small clock on the glass counts how long you have been playing.
 
 ## The drummer
 
@@ -136,6 +149,8 @@ Pocket finds the start of each note you play and measures it against the click. 
 
 It keeps measuring through Gap bars, so you can see whether you rush or drag when the click goes away. With a groove on, your notes are measured against the groove's own sixteenths or triplets.
 
+**Listen back.** When you stop, *Listen* appears on the Pocket page. It plays the last eight bars again (fewer at slow tempos): the same clicks or drums at the same moments, with your own playing laid over them where you really were. The ball, the string and your marks in the lane all happen again as you hear them. What you played is kept in memory only, for the last 45 seconds, and is gone when you close the page.
+
 - **Set the delay once.** Sound takes time to leave Pulse and come back in. Pulse starts from what the browser reports; *Calibrate* measures it properly by playing a run of clicks and listening for them. For that the clicks have to reach the input: through the air to a microphone, or with a cable from your interface's output to its input. You can also set *Delay* by hand.
 - **Source** tells Pulse whether the input is a cable or a microphone. It guesses from the input's name; change it if the guess is wrong.
 - **Down a cable**, every note is timed, including ones played over a ringing note and dead notes.
@@ -148,6 +163,8 @@ It keeps measuring through Gap bars, so you can see whether you rush or drag whe
 **The tuner.** A coarse stage finds which note is sounding. A fine stage then compares the note with a steady reference at that pitch and watches the phase between the two drift: the drift per second is the difference in hertz. That is what a strobe tuner shows, done in arithmetic.
 
 **The clock.** Clicks are handed to the Web Audio clock 120 ms before they sound, so their timing does not depend on how busy the page is. A timer in a worker wakes the scheduler every 25 ms, which keeps it running when the tab is in the background. If the browser stalls anyway, the scheduler steps over the beats it missed instead of firing them all at once.
+
+**The tape.** The engine remembers every sound, beat and click of the current run. Listening back replays that record, moved later in time, so a playback is the run itself and not a re-creation of it.
 
 **The screen.** The engine keeps a record of what it scheduled. On every frame the screen asks where the music is now, less the time the sound takes to reach the speaker, and draws that. Nothing on the glass keeps its own time.
 
@@ -179,6 +196,7 @@ src/
 │   └── pocket/              note detectors and their audio worklet
 ├── state/
 │   ├── settings.js          defaults, validation, storage
+│   ├── setups.js            the five stored setups
 │   └── params.js            every key, and everything the wheel can edit
 ├── hooks/                   useEngine, useInput, useTuner, usePocket, useRotary, useStageScale
 ├── components/
@@ -188,7 +206,7 @@ src/
 │   ├── StrokeNumber.jsx     the numerals
 │   ├── scenes/              the drawing beside each setting
 │   ├── Wheel.jsx
-│   └── Controls.jsx         keys and tap pad
+│   └── Controls.jsx         keys, setup buttons and tap pad
 ├── styles/                  tokens.css, device.css, screen.css, index.css
 └── test/
 ```

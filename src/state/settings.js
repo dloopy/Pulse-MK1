@@ -2,7 +2,7 @@
 import { getGroove } from '../engine/grooves'
 import {
   ACCENT, DEFAULT_A4, DEFAULT_METER, DEFAULT_MIX, MAX_A4, MAX_BPM, MAX_DROP, MAX_GAP_BARS, MAX_PER, MAX_SWING,
-  METERS, MIN_A4, MIN_BPM, MIN_GAP_BARS, MIN_PER, MIN_SWING, SILENT, TONE_NOTES, getMeter,
+  METERS, MIN_A4, MIN_BPM, MIN_GAP_BARS, MIN_PER, MIN_SWING, SHIFTS, SILENT, TONE_NOTES, getMeter,
 } from '../engine/music'
 import { DEFAULT_VOICE, VOICES } from '../engine/voices'
 
@@ -35,6 +35,7 @@ export const DEFAULTS = Object.freeze({
   per: 1,                      // clicks per beat
   swing: MIN_SWING,
   mix: DEFAULT_MIX,            // how loud the clicks between beats are
+  shift: 0,                    // which part of the beat the click sounds on: an index into SHIFTS
   voice: DEFAULT_VOICE,
   groove: { id: 'off', click: false },   // a drum groove in place of the click, and whether the click stays on top
   level: 80,
@@ -81,6 +82,7 @@ export function sanitize(raw) {
     per: int(s.per, [MIN_PER, MAX_PER], d.per),
     swing: int(s.swing, [MIN_SWING, MAX_SWING], d.swing),
     mix: int(s.mix, LIMITS.mix, d.mix),
+    shift: int(s.shift, [0, SHIFTS.length - 1], d.shift),
     voice: VOICES.some((v) => v.id === s.voice) ? s.voice : d.voice,
     groove: { id: getGroove(s.groove?.id) ? s.groove.id : d.groove.id, click: s.groove?.click === true },
     level: int(s.level, LIMITS.level, d.level),

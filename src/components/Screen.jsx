@@ -2,7 +2,7 @@
 // and the bar as a string (bottom). Opening a key swaps only the middle band.
 import { useEffect, useState } from 'react'
 import { activeGroove } from '../engine/grooves'
-import { TONE_NOTES, divisionLabel, getMeter, pocketStats, tempoMarking } from '../engine/music'
+import { SHIFTS, TONE_NOTES, divisionLabel, getMeter, pocketStats, shiftOffset, tempoMarking } from '../engine/music'
 import { getVoice } from '../engine/voices'
 import { getKey, inputLabel, pocketSource } from '../state/params'
 import { accentsFor } from '../state/settings'
@@ -18,8 +18,9 @@ const RIGHT = STRING.x1
 const ART = { x: 196, y: 66 } // where a page's drawing sits
 const TEXT_ROOM = ART.x - LEFT - 6 // how wide a page's big word may be before it meets the drawing
 
-// The largest size at which a word in the display face fits a width (capitals run about 0.4 em each).
-const fitSize = (text, width, max = 80) => Math.min(max, Math.floor(width / (Math.max(1, text.length) * 0.4)))
+// The largest size at which a word in the display face fits a width. Its capitals average 0.45 em,
+// wide ones like H, N and D included.
+const fitSize = (text, width, max = 80) => Math.min(max, Math.floor(width / (Math.max(1, text.length) * 0.45)))
 
 // A word on the glass that can be pressed.
 function Press({ label, x, y, anchor = 'start', active, role = 'button', onPress }) {
@@ -54,7 +55,7 @@ function Tabs({ fields, active, onField }) {
 }
 
 // What the pocket meter has to say, in the player's words.
-function describePocket(pocket, running, source) {
+function describePocket(pocket, running, source, replaying = false) {
   const stats = pocketStats(pocket.notes.map((note) => note.offsetMs))
   if (pocket.status === 'unsupported') return { word: 'No input', note: 'This browser cannot listen to an instrument' }
   if (pocket.status === 'blocked') return { word: 'No input', note: 'Input blocked: allow it for this page and try again' }
@@ -63,8 +64,9 @@ function describePocket(pocket, running, source) {
   if (pocket.message) return { word: pocket.message.word, note: pocket.message.note }
   if (!stats || stats.count < 3) {
     return {
-      word: 'Play',
-      note: running ? 'Listening for your notes'
+      word: replaying ? 'Listen' : 'Play',
+      note: replaying ? 'Playing your last bars back, over the click'
+        : running ? 'Listening for your notes'
         : source === 'line' ? 'Plug in, start the click and play along' : 'Start the click and play along, through an amp',
     }
   }
@@ -75,7 +77,7 @@ function describePocket(pocket, running, source) {
     value: String(Math.abs(mean)),
     unit: mean === 0 ? 'ms · on the click' : mean > 0 ? 'ms late' : 'ms early',
     short: mean === 0 ? 'On the click' : `${Math.abs(mean)} ms ${mean > 0 ? 'late' : 'early'}`,
-    note: `${feel}: your notes fall within ±${spread} ms of that`,
+    note: replaying ? 'Playing your last bars back, over the click' : `${feel}: your notes fall within ±${spread} ms of that`,
   }
 }
 
@@ -84,6 +86,7 @@ function Home({ settings, transport, meter, engine, pocket, runtime }) {
   const bpm = transport.running && transport.bpm ? transport.bpm : settings.bpm
   const heard = settings.pocket.on ? describePocket(pocket, transport.running, pocketSource(settings, runtime)) : null
   const second = counting ? `Bar ${Math.floor(transport.countBeat / meter.n) + 1} of ${settings.count.bars}`
+    : transport.replaying ? 'Listening back'
     : transport.rest ? 'On your own'
     : heard?.short ? heard.short
     : settings.climb.on ? `To ${settings.climb.target}`
@@ -104,7 +107,12 @@ function PageArt({ id, field, settings, transport, engine, onGapBar }) {
   const playing = transport.running && transport.phase === 'play'
   switch (id) {
     case 'meter': return <MeterScene accents={accentsFor(settings)} beat={playing ? transport.beat : null} x={ART.x} y={ART.y} />
-    case 'divide': return <BeatScene engine={engine} bpm={settings.bpm} per={settings.per} swing={settings.swing} x={ART.x} y={ART.y} />
+    case 'divide': return (
+      <BeatScene
+        engine={engine} bpm={settings.bpm} per={settings.per} swing={settings.swing}
+        shift={shiftOffset(settings.shift, settings.swing)} follow={field === 'shift' ? 'beat' : 'clicks'} x={ART.x} y={ART.y}
+      />
+    )
     case 'voice': return <VoiceScene engine={engine} voice={settings.voice} bpm={settings.bpm} x={ART.x} y={ART.y - 2} />
     case 'groove': return field === 'swing'
       ? <BeatScene engine={engine} bpm={settings.bpm} per={2} swing={settings.swing} x={ART.x} y={ART.y} />
@@ -146,25 +154,28 @@ function WheelValue({ field, settings, runtime }) {
   return <text className="s-mini is-wheel" x={RIGHT} y={81} textAnchor="end">{text.length > 34 ? `${text.slice(0, 33)}…` : text}</text>
 }
 
-function PocketPage({ settings, transport, focus, runtime, pocket, onField, onCalibrate }) {
+function PocketPage({ settings, transport, focus, runtime, pocket, hasTake, onField, onCalibrate, onListen, onStop }) {
   const key = getKey('pocket')
   const field = key.fields[focus.field]
   const source = pocketSource(settings, runtime)
-  const heard = describePocket(pocket, transport.running, source)
-  const listening = pocket.status === 'listening'
+  const heard = describePocket(pocket, transport.running, source, transport.replaying)
+  const ready = pocket.status === 'listening' && !transport.running
   return (
     <g className="readout">
       <text className="s-label" x={LEFT} y={62}>Pocket</text>
-      {listening && !transport.running && <Press label="Calibrate" x={LEFT + 64} y={62} onPress={onCalibrate} />}
       <Tabs fields={key.fields} active={focus.field} onField={onField} />
       <WheelValue field={field} settings={settings} runtime={runtime} />
+      {/* What can be done from here: hear the last bars again, or measure the delay */}
+      {transport.replaying && <Press label="Stop" x={LEFT} y={81} active onPress={onStop} />}
+      {ready && hasTake && <Press label="Listen" x={LEFT} y={81} active onPress={onListen} />}
+      {ready && <Press label="Calibrate" x={LEFT + (hasTake ? 62 : 0)} y={81} onPress={onCalibrate} />}
       {heard.value
-        ? <StrokeNumber value={heard.value} x={LEFT} y={80} height={60} weight={4} />
-        : <text className="s-big" x={LEFT - 3} y={140} style={{ fontSize: fitSize(heard.word, TEXT_ROOM, 62) }}>{heard.word}</text>}
-      {heard.value && <text className="s-dim" x={LEFT + strokeWidthOf(heard.value, 60) + 12} y={140}>{heard.unit}</text>}
+        ? <StrokeNumber value={heard.value} x={LEFT} y={92} height={48} weight={3.6} />
+        : <text className="s-big" x={LEFT - 2} y={140} style={{ fontSize: fitSize(heard.word, TEXT_ROOM, 54) }}>{heard.word}</text>}
+      {heard.value && <text className="s-dim" x={LEFT + strokeWidthOf(heard.value, 48) + 10} y={140}>{heard.unit}</text>}
       <text className="s-note" x={LEFT} y={160}>{heard.note}</text>
       <PocketLane notes={pocket.notes} x={ART.x + 4} y={ART.y + 32} w={130} h={32} labels />
-      {(listening || pocket.status === 'calibrating') && <InputMeter levelRef={pocket.levelRef} x={ART.x + 4} y={ART.y + 22} w={130} />}
+      {(pocket.status === 'listening' || pocket.status === 'calibrating') && <InputMeter levelRef={pocket.levelRef} x={ART.x + 4} y={ART.y + 22} w={130} />}
     </g>
   )
 }
@@ -198,7 +209,21 @@ function TunePage({ settings, focus, runtime, tuner, onField }) {
   )
 }
 
-export function Screen({ settings, transport, focus, engine, runtime, pocket, tuner, onBeatTap, onField, onGapBar, onCalibrate }) {
+// How long the click has been running, as minutes and seconds. It needs no setting: it is just there.
+function Elapsed({ since }) {
+  const [, tick] = useState(0)
+  useEffect(() => {
+    const id = setInterval(() => tick((n) => n + 1), 500)
+    return () => clearInterval(id)
+  }, [])
+  const seconds = Math.max(0, Math.floor((performance.now() - since) / 1000))
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
+
+export function Screen({
+  settings, transport, focus, engine, runtime, pocket, tuner, notice, hasTake,
+  onBeatTap, onField, onGapBar, onCalibrate, onListen, onStop,
+}) {
   // True for the first second, while the display draws itself on.
   const [boot, setBoot] = useState(true)
   useEffect(() => {
@@ -210,11 +235,14 @@ export function Screen({ settings, transport, focus, engine, runtime, pocket, tu
   const accents = accentsFor(settings)
   const groove = activeGroove(settings.groove.id, settings.meter)
   const sounding = settings.tune.on && settings.tune.mode === 'tone'
-  // Climb, gap and pocket draw themselves; these two have nowhere else to show.
+  const shift = groove && !settings.groove.click ? 0 : shiftOffset(settings.shift, settings.swing)
+  // Climb, gap and pocket draw themselves, and a lit key says a count-in is on. These have nowhere
+  // else to show: the click moved off the beat, and a tone sounding.
   const flags = [
-    settings.count.on && `Count ${settings.count.bars}`,
+    shift > 0 && `Click on ${SHIFTS[settings.shift].short}`,
     sounding && `Tone ${TONE_NOTES[settings.tune.tone]}`,
   ].filter(Boolean)
+  const timing = transport.running && !transport.replaying && transport.startedAt > 0
   const playing = transport.running && transport.phase === 'play'
   const page = focus?.key
 
@@ -234,14 +262,23 @@ export function Screen({ settings, transport, focus, engine, runtime, pocket, tu
             ? <tspan dx="14" className="is-on">{groove.label}</tspan>
             : <><tspan dx="14">{divisionLabel(settings.per, meter.d)}</tspan><tspan dx="14">{getVoice(settings.voice).label}</tspan></>}
         </text>
-        <text className="s-status is-on" x={RIGHT} y={27} textAnchor="end">
-          {flags.map((flag, i) => <tspan key={flag} dx={i ? 12 : 0}>{flag}</tspan>)}
-        </text>
+        {/* A word about a setup takes this corner for a moment; otherwise what is on, and the clock */}
+        {notice ? (
+          <text key={notice} className="s-status is-on s-notice" x={RIGHT} y={27} textAnchor="end">{notice}</text>
+        ) : (
+          <text className="s-status is-on" x={RIGHT} y={27} textAnchor="end">
+            {flags.map((flag, i) => <tspan key={flag} dx={i ? 12 : 0}>{flag}</tspan>)}
+            {timing && <tspan dx={flags.length ? 12 : 0} className="s-clock"><Elapsed since={transport.startedAt} /></tspan>}
+          </text>
+        )}
 
         <g key={page ?? 'home'} className="readout-swap">
           {!focus && <Home settings={settings} transport={transport} meter={meter} engine={engine} pocket={pocket} runtime={runtime} />}
           {page === 'pocket' && (
-            <PocketPage settings={settings} transport={transport} focus={focus} runtime={runtime} pocket={pocket} onField={onField} onCalibrate={onCalibrate} />
+            <PocketPage
+              settings={settings} transport={transport} focus={focus} runtime={runtime} pocket={pocket} hasTake={hasTake}
+              onField={onField} onCalibrate={onCalibrate} onListen={onListen} onStop={onStop}
+            />
           )}
           {page === 'tune' && <TunePage settings={settings} focus={focus} runtime={runtime} tuner={tuner} onField={onField} />}
           {focus && page !== 'pocket' && page !== 'tune' && (
@@ -250,7 +287,7 @@ export function Screen({ settings, transport, focus, engine, runtime, pocket, tu
         </g>
 
         <StringScene
-          engine={engine} n={meter.n} accents={accents} per={groove ? 1 : settings.per} swing={settings.swing}
+          engine={engine} n={meter.n} accents={accents} per={groove ? 1 : settings.per} swing={settings.swing} shift={shift}
           voice={settings.voice} level={settings.level} drone={sounding}
           running={transport.running} rest={transport.rest} gap={settings.gap} bar={playing ? transport.bar : null}
           onBeatTap={onBeatTap}

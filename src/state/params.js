@@ -9,7 +9,7 @@
 import { FOLLOW, activeGroove, groovesFor } from '../engine/grooves'
 import { guessSource } from '../engine/input/AudioInput'
 import {
-  MAX_A4, MAX_BPM, MAX_GAP_BARS, MAX_PER, MAX_SWING, METERS, MIN_A4, MIN_BPM, MIN_GAP_BARS, MIN_PER, MIN_SWING,
+  MAX_A4, MAX_BPM, MAX_GAP_BARS, MAX_PER, MAX_SWING, METERS, MIN_A4, MIN_BPM, MIN_GAP_BARS, MIN_PER, MIN_SWING, SHIFTS,
   TONE_NOTES, clamp, divisionName, getMeter, grouping, resizeGap, swingApplies, toneFrequency, tonePosition,
 } from '../engine/music'
 import { VOICES, getVoice } from '../engine/voices'
@@ -106,6 +106,17 @@ export const KEYS = [
           value: String(s.mix), unit: '%',
           note: s.per === 1 ? 'How loud the clicks between beats are: set Clicks above 1'
             : s.mix === 0 ? 'The clicks between beats are silent' : s.mix === 100 ? 'Every click as loud as the beat' : 'How loud the clicks between beats are',
+        }),
+      },
+      {
+        id: 'shift', tab: 'Shift', min: 0, max: SHIFTS.length - 1, detent: 30,
+        read: (s) => s.shift,
+        write: (s, v) => ({ ...s, shift: v }),
+        show: (s) => ({
+          value: SHIFTS[s.shift].name,
+          note: activeGroove(s.groove.id, s.meter) && !s.groove.click ? 'Shift moves the click, not the drummer'
+            : s.shift === 0 ? 'Move the click off the beat and keep the beat yourself'
+            : 'The click is here now. The ball still shows the beat',
         }),
       },
     ],

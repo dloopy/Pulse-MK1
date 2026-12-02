@@ -135,3 +135,37 @@ Pocket, Tune. Swing went back under Divide, and is also offered under Groove, wh
   reported notes 500 ms apart to within ±3 ms.
 - **Not verified:** any sound by ear, drums included; a real bass through a real interface; real
   microphones; calibration by loopback; iOS Safari.
+
+## Fourth round (2026-12-02, same branch): setups, shift, clock, listen back
+
+Chosen after a survey of Soundbrenner, Pro Metronome, Tempo Advance, Time Guru, Metronomics,
+PolyNome, TonalEnergy, SBL Groove Trainer, BassEducation, the Korg KDM-3, the Tama RW200 and the
+Boss DB-90 (store listings, vendor pages and reviews; none of them used). The rule for choosing:
+nothing that needs a page of its own to be found.
+
+**Built**
+- **Setups.** Nearly every tool has saved configurations and Pulse had none. Approaches: a list page
+  with names [a menu, on a device with none]; a sixth row of keys [costly, and still needs a way to
+  store]; five preset buttons, press to recall and hold to store [chosen: one gesture everybody knows
+  from a car radio, no page, and one printed line explains it]. They ship filled with five starting
+  points. A setup holds the music and leaves the room alone (level, input, tuner, finish).
+- **Shift.** Moves the click off the beat. Before, this took muting every beat and living with quiet
+  in-between clicks. The beat stays where it was for the ball, the count-in, the drummer and Pocket.
+- **Clock.** Time since start, on the glass, with no control.
+- **Listen back** in Pocket. Approaches: record the output with MediaRecorder [records a mix, cannot
+  redraw the screen]; re-run the transport from the settings [not the same run once climb, drop or a
+  change mid-run is involved]; tape what the engine scheduled and replay the tape [chosen: the
+  playback is the run itself, and the screen replays for free through the same two calls it already
+  reads]. The player's audio is a ring in the audio thread, never written anywhere.
+
+**Decided against:** polyrhythm, a level per note value, practice log and streaks, song sections,
+Link and MIDI sync, spoken count, temperaments, exercise libraries. **Left for later:** sampled drums.
+
+**Verified this round**
+- 263 tests, including the shifted click, cutting and replaying takes, where a recording is laid
+  against the click, and the setup buttons by pointer, by hold and by keyboard.
+- Headless Chrome with a fake bass input: a setup recalled and stored; the click reported on the
+  "and" with the clock running; Listen back replayed a take, the 16 notes landed again in order as
+  it played, and it stopped by itself with Listen offered again.
+- **Not verified:** anything by ear, including whether a played-back take sounds aligned; a real
+  bass and interface; holding a setup button on a real phone; iOS Safari.

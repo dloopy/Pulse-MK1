@@ -3,7 +3,7 @@
 // draw exactly what is being heard.
 import { DRUMS, DRUM_NAMES, STROKES, renderDrum } from './drums'
 import { activeGroove, followBeat, grooveBeat, hitKind } from './grooves'
-import { articulation, climbDirection, climbNext, isGapBar, subGain, tickOffsets, toneFrequency } from './music'
+import { articulation, climbDirection, climbNext, isGapBar, shiftOffset, subGain, tickOffsets, toneFrequency } from './music'
 import { KINDS, VOICES, renderVoice } from './voices'
 
 const LOOKAHEAD_SEC = 0.12  // how far ahead clicks are handed to the audio clock
@@ -13,6 +13,10 @@ const STALE_TICK_SEC = 0.25 // clicks older than this are dropped instead of dra
 const CHOKE_SEC = 0.004     // how fast a ringing click is faded when the next one arrives
 const GRID_MEMORY = 128     // how many past click times are kept for the pocket meter
 const TONE_LEVEL = 0.17
+const TAPE_SEC = 45         // how much of a run is remembered, for listening back
+const TAKE_BARS = 8         // how many bars are played back…
+const TAKE_SEC = 36         // …or fewer, if eight would be longer than this
+const TAKE_LEVEL = 0.5      // the recording of the player is brought to this peak for playback
 const LIMIT_KNEE = 0.82     // the output is untouched below this level
 
 const IDLE = Object.freeze({ running: false, phase: 'idle', bar: 0, beat: 0, frac: 0, rest: false })
@@ -76,13 +80,17 @@ export class MetronomeEngine {
     this.voices = new Map() // voice id → { [kind]: { buffer, lead } }
     this.kit = new Map()    // drum name → { [stroke]: { buffer, lead } }
     this.preview = []       // sources of a groove being auditioned
+    // The tape: every sound, beat and click of the current run, so its last bars can be played back.
+    this.tape = { sounds: [], beats: [], ticks: [] }
+    this.take = null        // the last bars of the run that has just ended, cut from the tape
+    this.replaying = null   // set while a take is being played back
     this.ringing = new Map() // choke group → gain node of the click still sounding
     this.sources = []     // every click handed to the audio clock that may still be sounding
     this.tone = null
   }
 
   // ── Configuration ──────────────────────────────────────────────────────────
-  // cfg: { bpm, meter, accents, per, swing, mix, voice, groove, level, count, climb, gap, tune }
+  // cfg: { bpm, meter, accents, per, swing, mix, shift, voice, groove, level, count, climb, gap, tune }
   configure(cfg) {
     const prev = this.cfg
     this.cfg = cfg
@@ -227,8 +235,10 @@ export class MetronomeEngine {
 
   // Hand one sound to the audio clock so that it is heard at `time`. A sound in a choke `group`
   // cuts off the one before it in that group, as it would on a real instrument.
-  _start({ buffer, lead }, time, group, level = 1) {
+  _start(sound, time, group, level = 1) {
     const { ctx } = this
+    const { buffer, lead } = sound
+    if (this.running && !this.replaying) this.tape.sounds.push({ time, sound, group, level })
     const source = ctx.createBufferSource()
     source.buffer = buffer
     const gain = ctx.createGain()
@@ -331,6 +341,8 @@ export class MetronomeEngine {
     this.beats = []
     this.pending = []
     this.grid = []
+    this.tape = { sounds: [], beats: [], ticks: [] }
+    this.take = null
     this.beatNo = 0
     this.countTotal = this.cfg.count.on ? this.cfg.count.bars * this.cfg.meter.n : 0
     this.countDone = 0
@@ -344,6 +356,7 @@ export class MetronomeEngine {
 
   stop() {
     if (!this.running) return
+    const ended = this.ctx ? this.heardTime() : 0
     this.running = false
     this.clock.dispose()
     this.clock = null
@@ -360,7 +373,110 @@ export class MetronomeEngine {
     }
     this.sources = []
     this.ringing.clear()
+    if (this.replaying) {
+      // A playback that is stopped leaves the take as it was, ready to be played again.
+      this.replaying = null
+    } else {
+      this.take = this._cutTake(ended)
+    }
     if (this.cfg) this._resetClimb()
+  }
+
+  // ── Listening back ─────────────────────────────────────────────────────────
+  // The last few whole bars of the run that has just ended, as { from, to, bars, sounds, beats, ticks }.
+  // Times are the audio clock's, as the run was heard. Null if less than a bar was played.
+  _cutTake(ended) {
+    const starts = this.tape.beats.filter((b) => b.phase === 'play' && b.beat === 0 && b.time < ended)
+    // A bar counts once the next one has begun. The bar being played when the run stopped is kept on
+    // the end of the take, but it is not somewhere to start from.
+    const whole = starts.length - 1
+    if (whole < 1) return null
+    let first = Math.max(0, whole - TAKE_BARS)
+    while (first < whole - 1 && ended - starts[first].time > TAKE_SEC) first += 1
+    const from = starts[first].time
+    const inside = (item) => item.time >= from && item.time < ended
+    return {
+      from,
+      to: ended,
+      bars: whole - first,
+      sounds: this.tape.sounds.filter(inside),
+      beats: this.tape.beats.filter(inside),
+      ticks: this.tape.ticks.filter(inside),
+    }
+  }
+
+  // Forget what happened more than TAPE_SEC ago.
+  _trimTape() {
+    const oldest = this.nextTime - TAPE_SEC
+    for (const list of Object.values(this.tape)) {
+      let drop = 0
+      while (drop < list.length && list[drop].time < oldest) drop += 1
+      if (drop > 0) list.splice(0, drop)
+    }
+  }
+
+  // Play the take back exactly as it was heard: the same clicks and drums at the same moments, with
+  // the same beats and plucks on the screen. `recording`, if given, is what the player played over
+  // it: { data: Float32Array, startsAt: when its first sample arrived, latencySec: the trip from
+  // click to input }. It is laid over the clicks where the player really was against them.
+  replay(recording = null) {
+    const ctx = this.unlock()
+    const { take } = this
+    if (!ctx || !take) return false
+    if (this.running) this.stop()
+    this.stopAudition()
+    const delta = ctx.currentTime + 0.15 - take.from // how much later everything happens this time
+    this.running = true
+    this.beats = []
+    this.pending = []
+    this.replaying = { delta, sound: 0, beat: 0, tick: 0, ends: take.to + delta }
+
+    if (recording && recording.data.length > 0) {
+      const buffer = ctx.createBuffer(1, recording.data.length, ctx.sampleRate)
+      buffer.copyToChannel(recording.data, 0)
+      let top = 0
+      for (let i = 0; i < recording.data.length; i++) top = Math.max(top, Math.abs(recording.data[i]))
+      const source = ctx.createBufferSource()
+      source.buffer = buffer
+      const gain = ctx.createGain()
+      gain.gain.value = top > 0.0005 ? Math.min(8, TAKE_LEVEL / top) : 1
+      source.connect(gain)
+      gain.connect(this.master)
+      // A sample that arrived at time t was played `latencySec` before that, against the click.
+      const when = recording.startsAt - recording.latencySec + delta
+      const late = Math.max(0, ctx.currentTime - when)
+      source.start(Math.max(ctx.currentTime, when), late)
+      this.sources.push({ source, gain, start: when, end: when + buffer.duration })
+    }
+
+    this._schedule()
+    this.clock = createClock(() => this._schedule())
+    this.clock.start()
+    return true
+  }
+
+  // The moment of the original run now being heard, while a take plays back; otherwise null.
+  replayTime() {
+    return this.replaying ? this.heardTime() - this.replaying.delta : null
+  }
+
+  _scheduleReplay() {
+    const { take } = this
+    const r = this.replaying
+    const horizon = this.ctx.currentTime + LOOKAHEAD_SEC
+    while (r.sound < take.sounds.length && take.sounds[r.sound].time + r.delta < horizon) {
+      const { time, sound, group, level } = take.sounds[r.sound++]
+      this._start(sound, time + r.delta, group, level)
+    }
+    while (r.beat < take.beats.length && take.beats[r.beat].time + r.delta < horizon) {
+      const beat = take.beats[r.beat++]
+      this.beats.push({ ...beat, time: beat.time + r.delta })
+    }
+    while (r.tick < take.ticks.length && take.ticks[r.tick].time + r.delta < horizon) {
+      const tick = take.ticks[r.tick++]
+      this.pending.push({ ...tick, time: tick.time + r.delta })
+    }
+    if (this.heardTime() >= r.ends) this.stop()
   }
 
   // Releases the audio device. The engine can be used again: the next gesture reopens it.
@@ -376,11 +492,13 @@ export class MetronomeEngine {
   // ── Scheduler ──────────────────────────────────────────────────────────────
   _schedule() {
     if (!this.running || !this.ctx) return
+    if (this.replaying) { this._scheduleReplay(); return }
     const now = this.ctx.currentTime
     // If the scheduler was starved (a suspended tab, a sleeping laptop), step over the beats that
     // were missed instead of firing them all at once: the count carries on where the music would be.
     while (this.nextTime < now - 0.01) this._scheduleBeat(false)
     while (this.nextTime < now + LOOKAHEAD_SEC) this._scheduleBeat(true)
+    this._trimTape()
   }
 
   // Works out the next beat and, if `sound`, hands its clicks to the audio clock and the screen.
@@ -398,8 +516,8 @@ export class MetronomeEngine {
       if (sound) {
         if (groove) this._hit([{ drum: 'rim', stroke: beat === 0 ? 'hard' : 'medium' }], time)
         else this._play(kind, time)
-        this.beats.push({ time, dur, phase: 'count', bar: 0, beat, rest: false, bpm: this.live, countBeat: this.countDone, sounds: true, nextSounds: true })
-        this.pending.push({ time, bar: 0, beat, sub: 0, at: 0, kind, silent: null, count: true })
+        this._beat({ time, dur, phase: 'count', bar: 0, beat, rest: false, bpm: this.live, countBeat: this.countDone, sounds: true, nextSounds: true })
+        this._tick({ time, bar: 0, beat, sub: 0, at: 0, kind, silent: null, count: true })
       }
       this.countDone += 1
       this.nextTime += dur
@@ -437,21 +555,25 @@ export class MetronomeEngine {
           if (!silent) this._hit(hits, tickTime)
           if (sub === 0) sounds = !silent
           if (hits.length > 0 || sub === 0) {
-            this.pending.push({ time: tickTime, bar, beat, sub, at, kind: hits.length ? hitKind(hits) : null, silent, count: false, drums: hits })
+            this._tick({ time: tickTime, bar, beat, sub, at, kind: hits.length ? hitKind(hits) : null, silent, count: false, drums: hits })
           }
           this.grid.push(tickTime)
         }
       }
       if (!groove || cfg.groove.click) {
-        // The click: alone, or kept on top of the drums.
-        tickOffsets(cfg.per, cfg.swing).forEach((at, sub) => {
+        // The click: alone, or kept on top of the drums. Shift moves it off the beat; the beat itself
+        // stays where it is, for the ball on the screen and for the pocket meter to measure against.
+        const shift = shiftOffset(cfg.shift, cfg.swing)
+        if (!groove && shift > 0) this.grid.push(time)
+        tickOffsets(cfg.per, cfg.swing).forEach((offset, sub) => {
           const kind = sub > 0 ? 'sub' : beatKind
           const silent = hushed ?? (kind === null ? 'mute' : null)
+          const at = offset + shift
           const tickTime = time + at * dur
           if (!silent) this._play(kind, tickTime)
           if (!groove) {
             if (sub === 0) sounds = !silent
-            this.pending.push({ time: tickTime, bar, beat, sub, at, kind, silent, count: false })
+            this._tick({ time: tickTime, bar, beat, sub, at, kind, silent, count: false, shifted: shift > 0 })
             this.grid.push(tickTime)
           }
         })
@@ -464,7 +586,7 @@ export class MetronomeEngine {
       const nextPlays = groove
         ? this._grooveBeat(groove, nextBar, nextBeat)[0].hits.length > 0
         : (cfg.accents[nextBeat] ?? 2) > 0
-      this.beats.push({
+      this._beat({
         time, dur, phase: 'play', bar, beat, rest, bpm: this.live, sounds,
         nextSounds: nextPlays && !isGapBar(nextBar, cfg.gap) && !this.nextDropped,
         climbBar: this.barsAtTempo, climbEvery: cfg.climb.every,
@@ -472,6 +594,17 @@ export class MetronomeEngine {
     }
     this.beatNo += 1
     this.nextTime += dur
+  }
+
+  // A beat and a click, for the screen now and on the tape for later.
+  _beat(beat) {
+    this.beats.push(beat)
+    this.tape.beats.push(beat)
+  }
+
+  _tick(tick) {
+    this.pending.push(tick)
+    this.tape.ticks.push(tick)
   }
 
   // ── What the screen reads ──────────────────────────────────────────────────
